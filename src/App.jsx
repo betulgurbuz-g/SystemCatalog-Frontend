@@ -1,5 +1,9 @@
 import { useEffect, useState } from "react";
 
+const API_BASE_URL =
+    window.location.hostname === "localhost"
+        ? "http://localhost:5016"
+        : `http://${window.location.hostname}:5016`;
 function App() {
     const [systems, setSystems] = useState([]);
     const [departments, setDepartments] = useState([]);
@@ -11,7 +15,9 @@ function App() {
     const [selectedTag, setSelectedTag] = useState("");
     const [selectedDepartments, setSelectedDepartments] = useState([]);
     const [selectedTags, setSelectedTags] = useState([]);
-    const [sidebarOpen, setSidebarOpen] = useState(true);
+    const [sidebarOpen, setSidebarOpen] = useState(
+        () => typeof window !== "undefined" && window.innerWidth >= 1024
+    );
     const [showDepartmentMenu, setShowDepartmentMenu] = useState(false);
     const [showTagMenu, setShowTagMenu] = useState(false);
     const [sortOption, setSortOption] = useState("az");
@@ -27,6 +33,10 @@ function App() {
     const [newDepartmentId, setNewDepartmentId] = useState("");
 
     const [newColor, setNewColor] = useState("Blue");
+    const [showColorPicker, setShowColorPicker] = useState(false);
+    const [tempColor, setTempColor] = useState("#3b82f6");
+    const [tempColorInput, setTempColorInput] = useState("#3B82F6");
+    const [colorPickerTarget, setColorPickerTarget] = useState("new");
     const [viewMode, setViewMode] = useState("grid");
 
     const [newTag, setNewTag] = useState("");
@@ -68,11 +78,18 @@ function App() {
         localStorage.getItem("darkMode") === "true"
     );
 
+    const [showPassword, setShowPassword] = useState(false);
+
+    const [showLinkConfirm, setShowLinkConfirm] = useState(false);
+    const [pendingUrl, setPendingUrl] = useState("");
+    const [savingSystem, setSavingSystem] = useState(false);
+const [updatingSystem, setUpdatingSystem] = useState(false);
+
     useEffect(() => {
         Promise.all([
-            fetch("http://localhost:5016/systems").then((res) => res.json()),
-            fetch("http://localhost:5016/departments").then((res) => res.json()),
-            fetch("http://localhost:5016/tags").then((res) => res.json()),
+            fetch(`${API_BASE_URL}/systems`).then((res) => res.json()),
+            fetch(`${API_BASE_URL}/departments`).then((res) => res.json()),
+            fetch(`${API_BASE_URL}/tags`).then((res) => res.json()),
         ])
             .then(([systemsData, departmentsData, tagsData]) => {
                 setSystems(systemsData);
@@ -154,6 +171,98 @@ function App() {
         );
     });
 
+    const [appAlert, setAppAlert] = useState({
+        open: false,
+        type: "info",
+        title: "",
+        message: "",
+    });
+
+    const [appConfirm, setAppConfirm] = useState({
+        open: false,
+        title: "",
+        message: "",
+        onConfirm: null,
+    });
+    const showAlert = (message, type = "info", title = "") => {
+        setAppAlert({
+            open: true,
+            type,
+            title,
+            message,
+        });
+    };
+
+    const showConfirm = (title, message, onConfirm) => {
+        setAppConfirm({
+            open: true,
+            title,
+            message,
+            onConfirm,
+        });
+    };
+
+    const colorToHex = (color) => {
+        if (/^#[0-9a-fA-F]{6}$/.test(color)) return color;
+
+        return {
+            Blue: "#3b82f6",
+            Green: "#22c55e",
+            Purple: "#a855f7",
+            Red: "#ef4444",
+            Orange: "#f97316",
+        }[color] || "#64748b";
+    };
+
+    const openColorPicker = (target, currentColor) => {
+        const hexColor = colorToHex(currentColor);
+
+        setColorPickerTarget(target);
+        setTempColor(hexColor);
+        setTempColorInput(hexColor.toUpperCase());
+        setShowColorPicker(true);
+    };
+
+    const isTempColorValid = /^#[0-9a-fA-F]{6}$/.test(tempColorInput);
+
+    useEffect(() => {
+        const handleEscape = (event) => {
+            if (event.key !== "Escape") return;
+
+            if (appConfirm.open) {
+                setAppConfirm({ open: false, title: "", message: "", onConfirm: null });
+            } else if (appAlert.open) {
+                setAppAlert((prev) => ({ ...prev, open: false }));
+            } else if (showColorPicker) {
+                setShowColorPicker(false);
+            } else if (showDepartmentForm) {
+                setShowDepartmentForm(false);
+                setNewDepartmentName("");
+            } else if (showEditForm) {
+                setShowEditForm(false);
+            } else if (showForm) {
+    setShowForm(false);
+
+    setNewName("");
+    setNewDescription("");
+    setNewDepartmentId("");
+    setNewTag("");
+    setDevUrl("");
+    setTestUrl("");
+    setProdUrl("");
+    setNewColor("Blue");
+} else if (selectedSystem) {
+                setSelectedSystem(null);
+            } else if (showLinkConfirm) {
+                setShowLinkConfirm(false);
+                setPendingUrl("");
+            }
+        };
+
+        window.addEventListener("keydown", handleEscape);
+        return () => window.removeEventListener("keydown", handleEscape);
+    }, [appAlert.open, appConfirm.open, showColorPicker, showDepartmentForm, showEditForm, showForm, selectedSystem, showLinkConfirm]);
+
     const sortedSystems = [...filteredSystems].sort((a, b) => {
         const aFavorite = favoriteSystemIds.includes(a.id);
         const bFavorite = favoriteSystemIds.includes(b.id);
@@ -187,32 +296,85 @@ function App() {
 
     const copyLink = async (url) => {
         try {
-            await navigator.clipboard.writeText(url);
-            alert("Link kopyalandı.");
+            if (navigator.clipboard && window.isSecureContext) {
+                await navigator.clipboard.writeText(url);
+            } else {
+                const textArea = document.createElement("textarea");
+                textArea.value = url;
+                textArea.style.position = "fixed";
+                textArea.style.opacity = "0";
+
+                document.body.appendChild(textArea);
+
+                textArea.focus();
+                textArea.select();
+
+                document.execCommand("copy");
+
+                document.body.removeChild(textArea);
+            }
+
+            showAlert(
+                "Bağlantı panoya başarıyla kopyalandı.",
+                "success",
+                "Link Kopyalandı"
+            );
         } catch (error) {
             console.error("Link kopyalanamadı:", error);
-            alert("Link kopyalanamadı.");
+
+            showAlert(
+                "Bağlantı panoya kopyalanamadı.",
+                "error",
+                "Kopyalama Başarısız"
+            );
         }
     };
 
     const openLink = (url) => {
-        const confirmed = window.confirm("Bu bağlantıyı açmak istediğine emin misin?");
+        setPendingUrl(url);
+        setShowLinkConfirm(true);
+    };
 
-        if (confirmed) {
-            window.open(url, "_blank", "noopener,noreferrer");
+    const confirmOpenLink = () => {
+        if (pendingUrl) {
+            window.open(pendingUrl, "_blank", "noopener,noreferrer");
         }
+
+        setShowLinkConfirm(false);
+        setPendingUrl("");
+    };
+
+    const cancelOpenLink = () => {
+        setShowLinkConfirm(false);
+        setPendingUrl("");
     };
 
     const saveSystem = async () => {
         if (!newName.trim()) {
-            alert("Sistem adı boş olamaz.");
+            showAlert(
+                "Sistem adı alanını doldurmalısın.",
+                "warning",
+                "Eksik Bilgi"
+            );
             return;
         }
 
         if (!newDepartmentId) {
-            alert("Departman seçmelisin.");
+            showAlert(
+                "Devam etmek için bir departman seçmelisin.",
+                "warning",
+                "Departman Seçilmedi"
+            );
             return;
         }
+        if (!prodUrl.trim()) {
+    showAlert(
+        "Production URL alanını doldurmalısın.",
+        "warning",
+        "Production URL Zorunlu"
+    );
+    return;
+}
 
         const newSystem = {
             name: newName,
@@ -241,22 +403,55 @@ function App() {
         };
 
         try {
-            const response = await fetch("http://localhost:5016/systems", {
-                method: "POST",
-                headers: {
-                    "Content-Type": "application/json",
-                    Authorization: `Bearer ${adminToken}`,
-                },
-                body: JSON.stringify(newSystem),
-            });
+    setSavingSystem(true);
+
+    const minimumWait = new Promise((resolve) =>
+        setTimeout(resolve, 1500)
+    );
+
+            const responsePromise = fetch(`${API_BASE_URL}/systems`, {
+        method: "POST",
+        headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${adminToken}`,
+        },
+        body: JSON.stringify(newSystem),
+    });
+
+    const [response] = await Promise.all([
+        responsePromise,
+        minimumWait
+    ]);
 
             if (!response.ok) {
-                alert("Sistem kaydedilemedi.");
+                const errorText = await response.text();
+                if (response.status === 401) {
+    setAdminToken("");
+    sessionStorage.removeItem("adminToken");
+
+    setShowForm(false);
+
+    showAlert(
+        "Admin oturumunun süresi doldu. Lütfen tekrar giriş yap.",
+        "warning",
+        "Oturum Süresi Doldu"
+    );
+
+    return;
+}
+                console.error("Sistem kayıt hatası:", response.status, errorText);
+
+                showAlert(
+                    errorText || `Sistem kaydedilemedi. Hata kodu: ${response.status}`,
+                    "error",
+                    "Kayıt Başarısız"
+                );
+
                 return;
             }
 
             const systemsResponse = await fetch(
-                "http://localhost:5016/systems"
+                `${API_BASE_URL}/systems`
             );
 
             const updatedSystems = await systemsResponse.json();
@@ -273,9 +468,16 @@ function App() {
             setNewColor("Blue");
             setShowForm(false);
         } catch (error) {
-            console.error(error);
-            alert("Backend bağlantısı kurulamadı.");
-        }
+    console.error(error);
+
+    showAlert(
+        "Sistem kaydedilirken beklenmeyen bir hata oluştu.",
+        "error",
+        "Kayıt Başarısız"
+    );
+} finally {
+    setSavingSystem(false);
+}
     };
 
     if (loading) {
@@ -288,19 +490,23 @@ function App() {
 
     const adminLogin = async () => {
         try {
-            const response = await fetch("http://localhost:5016/admin/login", {
+            const response = await fetch(`${API_BASE_URL}/admin/login`, {
                 method: "POST",
                 headers: {
                     "Content-Type": "application/json",
                 },
                 body: JSON.stringify({
-                    username: adminUsername,
+                    username: adminUsername.trim(),
                     password: adminPassword,
                 }),
             });
 
             if (!response.ok) {
-                alert("Kullanıcı adı veya şifre yanlış.");
+                showAlert(
+                    "Kullanıcı adı veya şifre hatalı. Bilgilerini kontrol edip tekrar dene.",
+                    "error",
+                    "Giriş Başarısız"
+                );
                 return;
             }
 
@@ -323,7 +529,12 @@ function App() {
             setAdminPassword("");
         } catch (error) {
             console.error(error);
-            alert("Admin girişi yapılamadı.");
+
+            showAlert(
+                "Admin girişi sırasında sunucuya ulaşılamadı.",
+                "error",
+                "Bağlantı Hatası"
+            );
         }
     };
     const adminLogout = () => {
@@ -340,8 +551,8 @@ function App() {
         setEditColor(system.color || "Blue");
 
         setEditTag(
-            system.tags?.map((tag) => tag.name).join(", ") || ""
-        );
+    system.tags?.map((tag) => tag.name).join(", ") || ""
+);
 
         const dev = system.links?.find(
             (link) => link.environment === "Development"
@@ -363,58 +574,78 @@ function App() {
     };
 
     const deleteSystem = async (id) => {
-        const confirmed = window.confirm(
-            "Bu sistemi silmek istediğine emin misin?"
-        );
+        showConfirm(
+            "Sistemi Sil",
+            "Bu sistemi silmek istediğine emin misin? Bu işlem geri alınamaz.",
+            async () => {
+                try {
+                    const response = await fetch(
+                        `${API_BASE_URL}/systems/${id}`,
+                        {
+                            method: "DELETE",
+                            headers: {
+                                Authorization: `Bearer ${adminToken}`,
+                            },
+                        }
+                    );
 
-        if (!confirmed) return;
+                    if (!response.ok) {
+                        showAlert(
+                            "Sistem silinemedi. Lütfen tekrar dene.",
+                            "error",
+                            "Silme Başarısız"
+                        );
+                        return;
+                    }
 
-        try {
-            const response = await fetch(
-                `http://localhost:5016/systems/${id}`,
-                {
-                    method: "DELETE",
-                    headers: {
-                        Authorization: `Bearer ${adminToken}`,
-                    },
+                    setSystems((prev) =>
+                        prev.filter((system) => system.id !== id)
+                    );
+
+                    setFavoriteSystemIds((prev) => {
+                        const updatedFavorites = prev.filter(
+                            (favoriteId) => favoriteId !== id
+                        );
+
+                        localStorage.setItem(
+                            "favoriteSystemIds",
+                            JSON.stringify(updatedFavorites)
+                        );
+
+                        return updatedFavorites;
+                    });
+
+                    showAlert(
+                        "Sistem başarıyla silindi.",
+                        "success",
+                        "Sistem Silindi"
+                    );
+                } catch (error) {
+                    console.error(error);
+
+                    showAlert(
+                        "Sistem silinirken beklenmeyen bir hata oluştu.",
+                        "error",
+                        "Silme Başarısız"
+                    );
                 }
-            );
-
-            if (!response.ok) {
-                alert("Sistem silinemedi.");
-                return;
             }
-
-            setSystems((prev) =>
-                prev.filter((system) => system.id !== id)
-            );
-
-            setFavoriteSystemIds((prev) => {
-                const updatedFavorites = prev.filter((favoriteId) => favoriteId !== id);
-
-                localStorage.setItem(
-                    "favoriteSystemIds",
-                    JSON.stringify(updatedFavorites)
-                );
-
-                return updatedFavorites;
-            });
-
-            alert("Sistem silindi.");
-        } catch (error) {
-            console.error(error);
-            alert("Silme işlemi sırasında hata oluştu.");
-        }
+        );
     };
+
 
     const addDepartment = async () => {
         if (!newDepartmentName.trim()) {
-            alert("Departman adı boş olamaz.");
+            showAlert(
+                "Departman adı alanını doldurmalısın.",
+                "warning",
+                "Eksik Bilgi"
+            );
             return;
         }
 
         try {
-            const response = await fetch("http://localhost:5016/departments", {
+            const response = await fetch(`${API_BASE_URL}/departments`, {
                 method: "POST",
                 headers: {
                     "Content-Type": "application/json",
@@ -427,82 +658,185 @@ function App() {
 
             if (!response.ok) {
                 const errorText = await response.text();
-                alert(errorText || "Departman eklenemedi.");
+                showAlert(
+                    errorText || "Departman eklenemedi.",
+                    "error",
+                    "Ekleme Başarısız"
+                );
                 return;
             }
 
             const departmentsResponse = await fetch(
-                "http://localhost:5016/departments"
+                `${API_BASE_URL}/departments`
             );
-
             const updatedDepartments = await departmentsResponse.json();
 
             setDepartments(updatedDepartments);
             setNewDepartmentName("");
             setShowDepartmentForm(false);
 
-            alert("Departman eklendi.");
+            showAlert(
+                "Departman başarıyla eklendi.",
+                "success",
+                "Departman Eklendi"
+            );
         } catch (error) {
             console.error(error);
-            alert("Departman eklenirken hata oluştu.");
+            showAlert(
+                "Departman eklenirken beklenmeyen bir hata oluştu.",
+                "error",
+                "Ekleme Başarısız"
+            );
         }
     };
 
     const deleteDepartment = async () => {
         if (!newDepartmentId) {
-            alert("Önce silmek istediğin departmanı seç.");
+            showAlert(
+                "Önce silmek istediğin departmanı seçmelisin.",
+                "warning",
+                "Departman Seçilmedi"
+            );
             return;
         }
 
-        const confirmed = window.confirm(
-            "Seçili departmanı silmek istediğine emin misin?"
-        );
+        showConfirm(
+            "Departmanı Sil",
+            "Seçili departmanı silmek istediğine emin misin? Bu işlem geri alınamaz.",
+            async () => {
+                try {
+                    const response = await fetch(
+                        `${API_BASE_URL}/departments/${newDepartmentId}`,
+                        {
+                            method: "DELETE",
+                            headers: {
+                                Authorization: `Bearer ${adminToken}`,
+                            },
+                        }
+                    );
 
-        if (!confirmed) return;
+                    if (!response.ok) {
+                        const errorText = await response.text();
+                        showAlert(
+                            errorText || "Departman silinemedi.",
+                            "error",
+                            "Silme Başarısız"
+                        );
+                        return;
+                    }
 
-        try {
-            const response = await fetch(
-                `http://localhost:5016/departments/${newDepartmentId}`,
-                {
-                    method: "DELETE",
-                    headers: {
-                        Authorization: `Bearer ${adminToken}`,
-                    },
+                    setDepartments((prev) =>
+                        prev.filter(
+                            (department) =>
+                                department.id !== Number(newDepartmentId)
+                        )
+                    );
+                    setNewDepartmentId("");
+
+                    showAlert(
+                        "Departman başarıyla silindi.",
+                        "success",
+                        "Departman Silindi"
+                    );
+                } catch (error) {
+                    console.error(error);
+                    showAlert(
+                        "Departman silinirken beklenmeyen bir hata oluştu.",
+                        "error",
+                        "Silme Başarısız"
+                    );
                 }
-            );
-
-            if (!response.ok) {
-                const errorText = await response.text();
-                alert(errorText || "Departman silinemedi.");
-                return;
             }
+        );
+    };
 
-            setDepartments((prev) =>
-                prev.filter(
-                    (department) =>
-                        department.id !== Number(newDepartmentId)
-                )
+    const deleteEditDepartment = async () => {
+        if (!editDepartmentId) {
+            showAlert(
+                "Önce silmek istediğin departmanı seçmelisin.",
+                "warning",
+                "Departman Seçilmedi"
             );
-
-            setNewDepartmentId("");
-
-            alert("Departman silindi.");
-        } catch (error) {
-            console.error(error);
-            alert("Departman silinirken hata oluştu.");
+            return;
         }
+
+        showConfirm(
+            "Departmanı Sil",
+            "Seçili departmanı silmek istediğine emin misin? Bu işlem geri alınamaz.",
+            async () => {
+                try {
+                    const response = await fetch(
+                        `${API_BASE_URL}/departments/${editDepartmentId}`,
+                        {
+                            method: "DELETE",
+                            headers: {
+                                Authorization: `Bearer ${adminToken}`,
+                            },
+                        }
+                    );
+
+                    if (!response.ok) {
+                        const errorText = await response.text();
+                        showAlert(
+                            errorText || "Departman silinemedi.",
+                            "error",
+                            "Silme Başarısız"
+                        );
+                        return;
+                    }
+
+                    setDepartments((prev) =>
+                        prev.filter(
+                            (department) =>
+                                department.id !== Number(editDepartmentId)
+                        )
+                    );
+                    setEditDepartmentId("");
+
+                    showAlert(
+                        "Departman başarıyla silindi.",
+                        "success",
+                        "Departman Silindi"
+                    );
+                } catch (error) {
+                    console.error(error);
+                    showAlert(
+                        "Departman silinirken beklenmeyen bir hata oluştu.",
+                        "error",
+                        "Silme Başarısız"
+                    );
+                }
+            }
+        );
     };
 
     const updateSystem = async () => {
         if (!editingSystem) return;
 
         if (!editName.trim()) {
-            alert("Sistem adı boş olamaz.");
+            showAlert(
+                "Sistem adı alanını doldurmalısın.",
+                "warning",
+                "Eksik Bilgi"
+            );
             return;
         }
 
         if (!editDepartmentId) {
-            alert("Departman seçmelisin.");
+            showAlert(
+                "Devam etmek için bir departman seçmelisin.",
+                "warning",
+                "Departman Seçilmedi"
+            );
+            return;
+        }
+
+        if (!editProdUrl.trim()) {
+            showAlert(
+                "Production URL alanını doldurmalısın.",
+                "warning",
+                "Production URL Zorunlu"
+            );
             return;
         }
 
@@ -512,11 +846,14 @@ function App() {
             description: editDescription,
             departmentId: Number(editDepartmentId),
             color: editColor,
-            tags: editTag
-                .split(",")
-                .map((tag) => tag.trim())
-                .filter((tag) => tag !== "")
-                .map((tag) => ({ name: tag })),
+            tags: [
+                ...new Set(
+                    editTag
+                        .split(",")
+                        .map((tag) => tag.trim())
+                        .filter((tag) => tag !== "")
+                ),
+            ].map((tag) => ({ name: tag })),
             links: [
                 ...(editDevUrl.trim()
                     ? [{ environment: "Development", url: editDevUrl.trim() }]
@@ -531,8 +868,9 @@ function App() {
         };
 
         try {
+            setUpdatingSystem(true);
             const response = await fetch(
-                `http://localhost:5016/systems/${editingSystem.id}`,
+                `${API_BASE_URL}/systems/${editingSystem.id}`,
                 {
                     method: "PUT",
                     headers: {
@@ -545,12 +883,17 @@ function App() {
 
             if (!response.ok) {
                 const errorText = await response.text();
-                alert(errorText || "Sistem güncellenemedi.");
+
+                showAlert(
+                    errorText || "Sistem güncellenemedi.",
+                    "error",
+                    "Güncelleme Başarısız"
+                );
                 return;
             }
 
             const systemsResponse = await fetch(
-                "http://localhost:5016/systems"
+                `${API_BASE_URL}/systems`
             );
 
             const updatedSystems = await systemsResponse.json();
@@ -559,27 +902,563 @@ function App() {
             setShowEditForm(false);
             setEditingSystem(null);
 
-            alert("Sistem güncellendi.");
+            showAlert(
+                "Sistem başarıyla güncellendi.",
+                "success",
+                "Sistem Güncellendi"
+            );
         } catch (error) {
-            console.error(error);
-            alert("Güncelleme sırasında hata oluştu.");
-        }
+    console.error(error);
+
+    showAlert(
+        "Sistem güncellenirken beklenmeyen bir hata oluştu.",
+        "error",
+        "Güncelleme Başarısız"
+    );
+} finally {
+    setUpdatingSystem(false);
+}
     };
+
+    if (showAdminLogin) {
+        return (
+            <div
+                className={`relative min-h-screen flex items-center justify-center p-6 overflow-hidden ${darkMode
+                    ? "bg-gradient-to-br from-[#070d1c] via-[#0b1424] to-[#101b30] text-[#e7edf6]"
+                    : "bg-gradient-to-br from-slate-50 via-white to-blue-50 text-slate-900"
+                    }`}
+            >
+                {appAlert.open && (
+                    <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-[#020617]/70 backdrop-blur-sm">
+                        <div className={`w-full max-w-md overflow-hidden rounded-3xl border shadow-2xl ${darkMode ? "bg-[#111c2f] border-[#2a3b56] text-[#e7edf6]" : "bg-white border-slate-200 text-slate-900"}`}>
+                            <div className={`h-1.5 ${appAlert.type === "success" ? "bg-emerald-500" : appAlert.type === "error" ? "bg-red-500" : appAlert.type === "warning" ? "bg-amber-500" : "bg-blue-500"}`} />
+                            <div className="p-7">
+                                <h3 className="text-lg font-bold">{appAlert.title || "Bilgilendirme"}</h3>
+                                <p className={`mt-2 text-sm leading-6 ${darkMode ? "text-[#91a3be]" : "text-slate-600"}`}>{appAlert.message}</p>
+                                <div className="flex justify-end mt-6">
+                                    <button type="button" onClick={() => setAppAlert((prev) => ({ ...prev, open: false }))} className="h-11 px-5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-sm font-semibold transition-colors">Tamam</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                )}
+
+                <div
+                    className={`w-full max-w-md overflow-hidden rounded-3xl border shadow-2xl ${darkMode
+                        ? "bg-[#111c2f] border-[#263650]"
+                        : "bg-white border-slate-200"
+                        }`}
+                >
+                    <div className="h-1.5 bg-gradient-to-r from-blue-600 via-blue-500 to-cyan-400" />
+
+                    <div className="p-8">
+                        <div
+                            className={`flex items-center justify-between pb-5 mb-6 border-b ${darkMode ? "border-slate-700" : "border-slate-200"
+                                }`}
+                        >
+                            <span className="text-sm font-bold tracking-[0.18em] text-blue-600">
+                                FERRE
+                            </span>
+
+                            <span
+                                className={`text-xs font-medium ${darkMode ? "text-slate-400" : "text-slate-500"
+                                    }`}
+                            >
+                                System Catalog
+                            </span>
+                        </div>
+                        <div className="mb-8">
+                            <div className="flex items-start gap-4">
+                                <div className="w-12 h-12 shrink-0 rounded-2xl bg-blue-500/10 text-blue-600 flex items-center justify-center shadow-sm">
+                                    <svg
+                                        xmlns="http://www.w3.org/2000/svg"
+                                        viewBox="0 0 24 24"
+                                        fill="none"
+                                        stroke="currentColor"
+                                        strokeWidth="2"
+                                        className="w-6 h-6"
+                                    >
+                                        <rect x="3" y="11" width="18" height="10" rx="2" />
+                                        <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+                                    </svg>
+                                </div>
+
+                                <div>
+                                    <h1 className="text-3xl font-bold tracking-tight leading-tight">
+                                        Admin Girişi
+                                    </h1>
+
+                                    <p
+                                        className={`text-sm mt-1.5 leading-relaxed ${darkMode ? "text-slate-400" : "text-slate-500"
+                                            }`}
+                                    >
+                                        Sistem yönetimi için admin hesabınızla giriş yapın.
+                                    </p>
+                                </div>
+                            </div>
+                        </div>
+
+                            <form
+                                onSubmit={(e) => {
+                                    e.preventDefault();
+                                    adminLogin();
+                                }}
+                                className="grid gap-4"
+                            >
+                            <div>
+                                <label className="block text-sm font-semibold mb-2">
+                                    Kullanıcı Adı
+                                </label>
+
+                                <input
+                                    type="text"
+                                    autoCapitalize="none"
+                                    autoCorrect="off"
+                                    spellCheck={false}
+                                    placeholder="Kullanıcı adı"
+                                    value={adminUsername}
+                                    onChange={(e) =>
+                                        setAdminUsername(e.target.value)
+                                    }
+                                    className={`w-full h-12 border rounded-xl px-4 outline-none transition-all shadow-sm hover:border-slate-400 focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 ${darkMode
+                                        ? "bg-[#0d1728] border-[#2a3b56] text-[#e7edf6] placeholder-[#667a99]"
+                                        : "bg-white border-slate-300 text-slate-900 placeholder-slate-400"
+                                        }`}
+                                />
+                            </div>
+
+                            <div>
+                                <label className="block text-sm font-semibold mb-2">
+                                    Şifre
+                                </label>
+
+                                <div className="relative">
+                                    <input
+                                        type={showPassword ? "text" : "password"}
+                                        placeholder="Şifre"
+                                        value={adminPassword}
+                                        onChange={(e) => setAdminPassword(e.target.value)}
+                                        className={`w-full h-12 border rounded-xl px-4 pr-12 outline-none transition-all focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 ${darkMode
+                                            ? "bg-[#0d1728] border-[#2a3b56] text-[#e7edf6] placeholder-[#667a99]"
+                                            : "bg-white border-slate-300 text-slate-900 placeholder-slate-400"
+                                            }`}
+                                    />
+
+                                    <button
+                                        type="button"
+                                        onMouseDown={() => setShowPassword(true)}
+                                        onMouseUp={() => setShowPassword(false)}
+                                        onMouseLeave={() => setShowPassword(false)}
+                                        onTouchStart={() => setShowPassword(true)}
+                                        onTouchEnd={() => setShowPassword(false)}
+                                        className={`absolute right-3 top-1/2 -translate-y-1/2 w-9 h-9 flex items-center justify-center rounded-lg transition-all duration-200 active:scale-90 ${darkMode
+                                            ? "text-slate-400 hover:text-white hover:bg-slate-800"
+                                            : "text-slate-400 hover:text-slate-700 hover:bg-slate-100"
+                                            }`}
+                                    >
+
+                                        <div className="relative w-5 h-5">
+                                            <svg
+                                                xmlns="http://www.w3.org/2000/svg"
+                                                viewBox="0 0 24 24"
+                                                fill="none"
+                                                stroke="currentColor"
+                                                strokeWidth="1.8"
+                                                className={`absolute inset-0 w-5 h-5 transition-all duration-200 ${showPassword
+                                                    ? "opacity-100 scale-100 rotate-0"
+                                                    : "opacity-0 scale-75 -rotate-6"
+                                                    }`}
+                                            >
+                                                <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z" />
+                                                <circle cx="12" cy="12" r="3" />
+                                            </svg>
+
+                                            <svg
+                                                xmlns="http://www.w3.org/2000/svg"
+                                                viewBox="0 0 24 24"
+                                                fill="none"
+                                                stroke="currentColor"
+                                                strokeWidth="1.8"
+                                                strokeLinecap="round"
+                                                strokeLinejoin="round"
+                                                className={`absolute inset-0 w-5 h-5 transition-all duration-200 ${showPassword
+                                                    ? "opacity-0 scale-75"
+                                                    : "opacity-100 scale-100"
+                                                    }`}
+                                            >
+                                                <path d="M3.5 11.5c2.2 2.8 5 4.2 8.5 4.2s6.3-1.4 8.5-4.2" />
+                                                <path d="M6.5 14.2 5.3 16" />
+                                                <path d="M10 15.4 9.6 17.5" />
+                                                <path d="M14 15.4 14.4 17.5" />
+                                                <path d="M17.5 14.2 18.7 16" />
+                                            </svg>
+                                        </div>
+
+                                    </button>
+                                </div>
+
+                            </div>
+
+                            <label
+                                className={`flex items-center justify-between gap-4 rounded-xl border px-4 py-3 cursor-pointer transition-all ${darkMode
+                                    ? "bg-[#0d1728]/80 border-[#2a3b56] hover:border-[#3a4e6d]"
+                                    : "bg-slate-50 border-slate-200 hover:border-slate-300"
+                                    }`}
+                            >
+                                <div>
+                                    <p
+                                        className={`text-sm font-semibold ${darkMode ? "text-slate-200" : "text-slate-700"
+                                            }`}
+                                    >
+                                        Kullanıcı adını hatırla
+                                    </p>
+
+                                    <p
+                                        className={`text-xs mt-0.5 ${darkMode ? "text-slate-500" : "text-slate-400"
+                                            }`}
+                                    >
+                                        Bir sonraki girişte kullanıcı adı otomatik doldurulur.
+                                    </p>
+                                </div>
+
+                                <div className="relative shrink-0">
+                                    <input
+                                        type="checkbox"
+                                        checked={rememberAdmin}
+                                        onChange={(e) => setRememberAdmin(e.target.checked)}
+                                        className="sr-only peer"
+                                    />
+
+                                    <div
+                                        className={`w-11 h-6 rounded-full transition-all duration-200 ${rememberAdmin
+                                            ? "bg-blue-600"
+                                            : darkMode
+                                                ? "bg-slate-700"
+                                                : "bg-slate-300"
+                                            }`}
+                                    />
+
+                                    <div
+                                        className={`absolute top-1 left-1 w-4 h-4 rounded-full bg-white shadow-sm transition-all duration-200 ${rememberAdmin ? "translate-x-5" : "translate-x-0"
+                                            }`}
+                                    />
+                                </div>
+                            </label>
+                       
+
+                        <button
+                            type="submit"
+                            className="w-full h-12 mt-6 rounded-xl bg-gradient-to-r from-blue-600 to-blue-500 text-white font-semibold shadow-md shadow-blue-500/20 transition-all hover:shadow-lg hover:shadow-blue-500/25 hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.99]"
+                        >
+                            Giriş Yap
+                        </button>
+
+                        </form>
+                     
+                        <button
+                            type="button"
+                            onClick={() => setShowAdminLogin(false)}
+                            className={`w-full mt-3 text-sm font-medium ${darkMode
+                                ? "text-slate-400 hover:text-white"
+                                : "text-slate-500 hover:text-slate-900"
+                                }`}
+                        >
+                            ← Sistem Kataloğuna Dön
+                        </button>
+                    </div>
+                </div>
+            </div>
+        );
+    }
 
     return (
         <div
-            className={`min-h-screen flex transition-colors duration-300 ${darkMode
-                    ? "bg-gray-900 text-white"
-                    : "bg-gray-100 text-gray-900"
+            className={`min-h-screen flex overflow-x-hidden transition-colors duration-300 ${darkMode
+                    ? "bg-[#0b1220] text-[#e7edf6]"
+                    : "bg-[#f5f7fb] text-gray-900"
                 }`}
         >
 
+            {appAlert.open && (
+                <div className="fixed inset-0 z-[150] flex items-center justify-center p-4 bg-slate-950/55 backdrop-blur-md">
+                    <div
+                        className={`w-full max-w-md overflow-hidden rounded-[28px] border shadow-2xl ${darkMode
+                            ? "bg-[#111c2f] border-[#2a3b56] text-[#e7edf6]"
+                            : "bg-white border-slate-200 text-slate-900"
+                            }`}
+                    >
+                        <div
+                            className={`h-1.5 ${appAlert.type === "success"
+                                ? "bg-gradient-to-r from-emerald-600 to-green-400"
+                                : appAlert.type === "error"
+                                    ? "bg-gradient-to-r from-red-600 to-rose-400"
+                                    : appAlert.type === "warning"
+                                        ? "bg-gradient-to-r from-amber-500 to-orange-400"
+                                        : "bg-gradient-to-r from-blue-600 to-cyan-400"
+                                }`}
+                        />
+
+                        <div className="p-7">
+                            <div className="flex items-start gap-4">
+                                <div
+                                    className={`w-12 h-12 shrink-0 rounded-2xl flex items-center justify-center text-xl font-bold ${appAlert.type === "success"
+                                        ? "bg-emerald-500/10 text-emerald-500"
+                                        : appAlert.type === "error"
+                                            ? "bg-red-500/10 text-red-500"
+                                            : appAlert.type === "warning"
+                                                ? "bg-amber-500/10 text-amber-500"
+                                                : "bg-blue-500/10 text-blue-500"
+                                        }`}
+                                >
+                                    {appAlert.type === "success"
+                                        ? "✓"
+                                        : appAlert.type === "error"
+                                            ? "!"
+                                            : appAlert.type === "warning"
+                                                ? "!"
+                                                : "i"}
+                                </div>
+
+                                <div className="flex-1 min-w-0">
+                                    <h3 className="text-lg font-bold">
+                                        {appAlert.title ||
+                                            (appAlert.type === "success"
+                                                ? "İşlem Başarılı"
+                                                : appAlert.type === "error"
+                                                    ? "Bir Hata Oluştu"
+                                                    : appAlert.type === "warning"
+                                                        ? "Uyarı"
+                                                        : "Bilgilendirme")}
+                                    </h3>
+
+                                    <p
+                                        className={`mt-2 text-sm leading-6 ${darkMode
+                                            ? "text-slate-400"
+                                            : "text-slate-600"
+                                            }`}
+                                    >
+                                        {appAlert.message}
+                                    </p>
+                                </div>
+                            </div>
+
+                            <div className="flex justify-end mt-7">
+                                <button
+                                    type="button"
+                                    onClick={() =>
+                                        setAppAlert((prev) => ({
+                                            ...prev,
+                                            open: false,
+                                        }))
+                                    }
+                                    className="h-11 px-5 rounded-xl bg-gradient-to-r from-blue-600 to-cyan-500 text-white text-sm font-semibold shadow-lg shadow-blue-500/20 hover:scale-[1.02] active:scale-[0.98] transition-all"
+                                >
+                                    Tamam
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {appConfirm.open && (
+                <div className="fixed inset-0 z-[160] flex items-center justify-center p-4 bg-slate-950/55 backdrop-blur-md">
+                    <div
+                        className={`w-full max-w-md overflow-hidden rounded-[28px] border shadow-2xl ${darkMode
+                            ? "bg-[#111c2f] border-[#2a3b56] text-[#e7edf6]"
+                            : "bg-white border-slate-200 text-slate-900"
+                            }`}
+                    >
+                        <div className="h-1.5 bg-gradient-to-r from-red-600 via-rose-500 to-orange-400" />
+
+                        <div className="p-7">
+                            <div className="flex items-start gap-4">
+                                <div className="w-12 h-12 shrink-0 rounded-2xl flex items-center justify-center bg-red-500/10 text-red-500 text-xl font-bold">
+                                    !
+                                </div>
+
+                                <div className="flex-1 min-w-0">
+                                    <p className="text-xs font-bold tracking-[0.18em] text-red-500 uppercase">
+                                        Onay Gerekiyor
+                                    </p>
+
+                                    <h3 className="text-lg font-bold mt-1">
+                                        {appConfirm.title}
+                                    </h3>
+
+                                    <p
+                                        className={`mt-2 text-sm leading-6 ${darkMode
+                                            ? "text-slate-400"
+                                            : "text-slate-600"
+                                            }`}
+                                    >
+                                        {appConfirm.message}
+                                    </p>
+                                </div>
+                            </div>
+
+                            <div className="flex justify-end gap-3 mt-7">
+                                <button
+                                    type="button"
+                                    onClick={() =>
+                                        setAppConfirm({
+                                            open: false,
+                                            title: "",
+                                            message: "",
+                                            onConfirm: null,
+                                        })
+                                    }
+                                    className={`h-11 px-5 rounded-xl border text-sm font-semibold transition-all ${darkMode
+                                        ? "bg-[#162238] border-[#30415e] text-[#c3cee0] hover:bg-[#1c2b44] hover:text-white"
+                                        : "bg-white border-slate-200 text-slate-700 hover:bg-slate-50"
+                                        }`}
+                                >
+                                    Vazgeç
+                                </button>
+
+                                <button
+                                    type="button"
+                                    onClick={async () => {
+                                        const action = appConfirm.onConfirm;
+
+                                        setAppConfirm({
+                                            open: false,
+                                            title: "",
+                                            message: "",
+                                            onConfirm: null,
+                                        });
+
+                                        if (action) {
+                                            await action();
+                                        }
+                                    }}
+                                    className="h-11 px-5 rounded-xl bg-gradient-to-r from-red-600 to-rose-500 text-white text-sm font-semibold shadow-lg shadow-red-500/20 hover:scale-[1.02] active:scale-[0.98] transition-all"
+                                >
+                                    Evet, Sil
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {showLinkConfirm && (
+                <div className="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-slate-950/55 backdrop-blur-md">
+                    <div
+                        className={`w-full max-w-lg overflow-hidden rounded-[28px] border shadow-2xl ${darkMode
+                            ? "bg-[#111c2f] border-[#2a3b56] text-[#e7edf6]"
+                            : "bg-white border-slate-200 text-slate-900"
+                            }`}
+                    >
+                        <div className="h-1.5 bg-gradient-to-r from-blue-600 via-cyan-500 to-sky-400" />
+
+                        <div className="p-7">
+                            <div className="flex items-start gap-4">
+                                <div className="w-12 h-12 shrink-0 rounded-2xl bg-blue-500/10 text-blue-600 flex items-center justify-center shadow-sm">
+                                    <svg
+                                        xmlns="http://www.w3.org/2000/svg"
+                                        viewBox="0 0 24 24"
+                                        fill="none"
+                                        stroke="currentColor"
+                                        strokeWidth="1.8"
+                                        strokeLinecap="round"
+                                        strokeLinejoin="round"
+                                        className="w-6 h-6"
+                                    >
+                                        <path d="M14 3h7v7" />
+                                        <path d="M10 14 21 3" />
+                                        <path d="M21 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5" />
+                                    </svg>
+                                </div>
+
+                                <div className="flex-1">
+                                    <p className="text-xs font-bold tracking-[0.16em] text-blue-600 uppercase">
+                                        Harici Bağlantı
+                                    </p>
+
+                                    <h2 className="text-2xl font-bold tracking-tight mt-1">
+                                        Bağlantıyı açmak istiyor musunuz?
+                                    </h2>
+
+                                    <p
+                                        className={`text-sm mt-2 leading-relaxed ${darkMode ? "text-slate-400" : "text-slate-500"
+                                            }`}
+                                    >
+                                        Bu bağlantı yeni bir sekmede açılacak.
+                                    </p>
+                                </div>
+                            </div>
+
+                            <div
+                                className={`mt-6 rounded-2xl border p-4 ${darkMode
+                                    ? "bg-[#0d1728] border-[#2a3b56]"
+                                    : "bg-slate-50 border-slate-200"
+                                    }`}
+                            >
+                                <div className="flex items-center gap-2 mb-2">
+                                    <span className="w-2 h-2 rounded-full bg-emerald-500" />
+
+                                    <span
+                                        className={`text-xs font-semibold ${darkMode ? "text-slate-400" : "text-slate-500"
+                                            }`}
+                                    >
+                                        Açılacak adres
+                                    </span>
+                                </div>
+
+                                <p
+                                    className={`text-sm font-medium break-all leading-relaxed ${darkMode ? "text-slate-200" : "text-slate-700"
+                                        }`}
+                                >
+                                    {pendingUrl}
+                                </p>
+                            </div>
+
+                            <div
+                                className={`flex items-center justify-end gap-3 mt-7 pt-5 border-t ${darkMode ? "border-slate-700" : "border-slate-200"
+                                    }`}
+                            >
+                                <button
+                                    type="button"
+                                    onClick={cancelOpenLink}
+                                    className={`h-11 px-5 rounded-xl border text-sm font-semibold transition-all ${darkMode
+                                        ? "bg-[#162238] border-[#30415e] text-[#c3cee0] hover:bg-[#1c2b44] hover:text-white"
+                                        : "bg-white border-slate-200 text-slate-700 hover:bg-slate-50"
+                                        }`}
+                                >
+                                    Vazgeç
+                                </button>
+
+                                <button
+                                    type="button"
+                                    onClick={confirmOpenLink}
+                                    className="h-11 px-6 rounded-xl bg-gradient-to-r from-blue-600 to-blue-500 text-white text-sm font-semibold shadow-md shadow-blue-500/20 transition-all hover:shadow-lg hover:shadow-blue-500/25 hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.98]"
+                                >
+                                    Bağlantıyı Aç
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {sidebarOpen && (
+                <button
+                    type="button"
+                    aria-label="Mobil menüyü kapat"
+                    onClick={() => setSidebarOpen(false)}
+                    className="fixed inset-0 z-[70] bg-slate-950/45 backdrop-blur-[2px] lg:hidden"
+                />
+            )}
+
             {/* SIDEBAR */}
             <aside
-                className={`${sidebarOpen ? "w-64" : "w-20"
-                    } min-h-screen border-r p-5 transition-all duration-300 ${darkMode
-                        ? "bg-gray-950 border-gray-800"
-                        : "bg-white border-gray-200"
+                className={`fixed inset-y-0 left-0 z-[80] h-screen w-72 overflow-y-auto border-r p-5 transition-all duration-300 lg:z-50 lg:translate-x-0 ${sidebarOpen
+                        ? "translate-x-0 lg:w-64"
+                        : "-translate-x-full lg:w-20"
+                    } ${darkMode
+                        ? "bg-[#08111f] border-[#1b2a42]"
+                        : "bg-white border-[#e7ebf2]"
                     }`}
             >
 
@@ -587,7 +1466,7 @@ function App() {
                     type="button"
                     onClick={() => setSidebarOpen(!sidebarOpen)}
                     className={`w-full flex items-center ${sidebarOpen ? "justify-end" : "justify-center"
-                        } mb-4 text-gray-500 hover:text-gray-900`}
+                        } mb-4 transition-colors ${darkMode ? "text-[#7185a6] hover:text-[#d9e3f1]" : "text-gray-500 hover:text-gray-900"}`}
                     title={sidebarOpen ? "Menüyü daralt" : "Menüyü genişlet"}
                 >
                     <svg
@@ -619,7 +1498,7 @@ function App() {
 
                     {/* AYRAÇ */}
                     <div
-                        className={`my-4 h-px w-full ${darkMode ? "bg-gray-800" : "bg-gray-200"
+                        className={`my-4 h-px w-full ${darkMode ? "bg-[#1b2a42]" : "bg-gray-200"
                             }`}
                     />
 
@@ -639,7 +1518,7 @@ function App() {
                             />
 
                             <span
-                                className={`text-[11px] font-medium tracking-[0.16em] uppercase ${darkMode ? "text-gray-500" : "text-gray-400"
+                                className={`text-[11px] font-medium tracking-[0.16em] uppercase ${darkMode ? "text-[#667a99]" : "text-[#91a3be]"
                                     }`}
                             >
                                 Systems & Services
@@ -655,7 +1534,7 @@ function App() {
 
                 <nav className="space-y-1">
 
-    {/* TÜM SİSTEMLER */}
+                    {/* TÜM SİSTEMLER */}
                     <button
                         type="button"
                         onClick={() => {
@@ -670,10 +1549,10 @@ function App() {
                         className={
                             !selectedDepartment && !selectedTag && !showFavoritesOnly
                                 ? darkMode
-                                    ? "group w-full flex items-center gap-3 px-3 py-3 rounded-xl bg-blue-900/30 text-blue-300 transition-all duration-200"
+                                    ? "group w-full flex items-center gap-3 px-3 py-3 rounded-xl bg-blue-500/10 text-blue-300 border border-blue-500/10 transition-all duration-200"
                                     : "group w-full flex items-center gap-3 px-3 py-3 rounded-xl bg-blue-50 text-blue-700 transition-all duration-200"
                                 : darkMode
-                                    ? "group w-full flex items-center gap-3 px-3 py-3 rounded-xl text-gray-300 hover:bg-gray-800/80 hover:text-white transition-all duration-200"
+                                    ? "group w-full flex items-center gap-3 px-3 py-3 rounded-xl text-[#c3cee0] hover:bg-[#1b2940]/80 hover:text-white transition-all duration-200"
                                     : "group w-full flex items-center gap-3 px-3 py-3 rounded-xl text-gray-600 hover:bg-blue-50 hover:text-blue-700 transition-all duration-200"
                         }
                     >
@@ -681,32 +1560,32 @@ function App() {
                             className={`flex items-center ${sidebarOpen ? "justify-start gap-3" : "justify-center"
                                 }`}
                         >
-            <svg
-                xmlns="http://www.w3.org/2000/svg"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                className="w-5 h-5 shrink-0 transition-transform duration-200 group-hover:scale-110"
-            >
-                <rect x="3" y="3" width="7" height="7" />
-                <rect x="14" y="3" width="7" height="7" />
-                <rect x="3" y="14" width="7" height="7" />
-                <rect x="14" y="14" width="7" height="7" />
-            </svg>
+                            <svg
+                                xmlns="http://www.w3.org/2000/svg"
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                stroke="currentColor"
+                                strokeWidth="2"
+                                className="w-5 h-5 shrink-0 transition-transform duration-200 group-hover:scale-110"
+                            >
+                                <rect x="3" y="3" width="7" height="7" />
+                                <rect x="14" y="3" width="7" height="7" />
+                                <rect x="3" y="14" width="7" height="7" />
+                                <rect x="14" y="14" width="7" height="7" />
+                            </svg>
 
                             {sidebarOpen && (
                                 <span className="text-sm font-medium">
                                     Tüm Sistemler
                                 </span>
                             )}
-        </div>
-    </button>
+                        </div>
+                    </button>
 
-    {/* DEPARTMANLAR */}
-    <div>
-        <button
-            type="button"
+                    {/* DEPARTMANLAR */}
+                    <div>
+                        <button
+                            type="button"
                             onClick={() => {
                                 if (!sidebarOpen) {
                                     setSidebarOpen(true);
@@ -714,65 +1593,64 @@ function App() {
                                 } else {
                                     setShowDepartmentMenu(!showDepartmentMenu);
                                 }
-                                
+
                             }}
                             className={
-                                selectedDepartment
+                                selectedDepartments.length > 0
                                     ? darkMode
-                                        ? "group w-full flex items-center gap-3 px-3 py-3 rounded-xl bg-blue-900/30 text-blue-300 transition-all duration-200"
+                                        ? "group w-full flex items-center gap-3 px-3 py-3 rounded-xl bg-blue-500/10 text-blue-300 border border-blue-500/10 transition-all duration-200"
                                         : "group w-full flex items-center gap-3 px-3 py-3 rounded-xl bg-blue-50 text-blue-700 transition-all duration-200"
                                     : darkMode
-                                        ? "group w-full flex items-center gap-3 px-3 py-3 rounded-xl text-gray-300 hover:bg-gray-800/80 hover:text-white transition-all duration-200"
+                                        ? "group w-full flex items-center gap-3 px-3 py-3 rounded-xl text-[#c3cee0] hover:bg-[#1b2940]/80 hover:text-white transition-all duration-200"
                                         : "group w-full flex items-center gap-3 px-3 py-3 rounded-xl text-gray-600 hover:bg-blue-50 hover:text-blue-700 transition-all duration-200"
                             }
-               
-        >
-            <div className="flex items-center justify-between">
+
+                        >
+                            <div className="flex items-center justify-between">
                                 <div
                                     className={`flex items-center ${sidebarOpen ? "justify-start gap-3" : "justify-center w-full"
                                         }`}
                                 >
-                    <svg
-                        xmlns="http://www.w3.org/2000/svg"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="2"
-                        className="w-5 h-5 shrink-0 transition-transform duration-200 group-hover:scale-110"
-                    >
-                        <path d="M3 21h18" />
-                        <path d="M5 21V7l7-4 7 4v14" />
-                        <path d="M9 21v-6h6v6" />
-                    </svg>
+                                    <svg
+                                        xmlns="http://www.w3.org/2000/svg"
+                                        viewBox="0 0 24 24"
+                                        fill="none"
+                                        stroke="currentColor"
+                                        strokeWidth="2"
+                                        className="w-5 h-5 shrink-0 transition-transform duration-200 group-hover:scale-110"
+                                    >
+                                        <path d="M3 21h18" />
+                                        <path d="M5 21V7l7-4 7 4v14" />
+                                        <path d="M9 21v-6h6v6" />
+                                    </svg>
 
-                    {sidebarOpen && <span>Departmanlar</span>}
-                </div>
+                                    {sidebarOpen && <span>Departmanlar</span>}
+                                </div>
 
-                {sidebarOpen && (
-                    <svg
-                        xmlns="http://www.w3.org/2000/svg"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="2"
-                        className={`w-4 h-4 transition-transform duration-200 ${
-                            showDepartmentMenu ? "rotate-180" : ""
-                        }`}
-                    >
-                        <path d="M6 9l6 6 6-6" />
-                    </svg>
-                )}
-            </div>
-        </button>
+                                {sidebarOpen && (
+                                    <svg
+                                        xmlns="http://www.w3.org/2000/svg"
+                                        viewBox="0 0 24 24"
+                                        fill="none"
+                                        stroke="currentColor"
+                                        strokeWidth="2"
+                                        className={`w-4 h-4 transition-transform duration-200 ${showDepartmentMenu ? "rotate-180" : ""
+                                            }`}
+                                    >
+                                        <path d="M6 9l6 6 6-6" />
+                                    </svg>
+                                )}
+                            </div>
+                        </button>
 
-        {sidebarOpen && showDepartmentMenu && (
-            <div className="mt-1 ml-3 space-y-1">
+                        {sidebarOpen && showDepartmentMenu && (
+                            <div className="mt-1 ml-3 space-y-1">
                                 {uniqueDepartments.map((department) => (
                                     <label
                                         key={department.id}
                                         className={`w-full flex items-center gap-3 px-4 py-2 rounded-lg text-sm cursor-pointer transition ${darkMode
-                                                ? "text-gray-300 hover:bg-gray-800"
-                                                : "text-gray-600 hover:bg-blue-50"
+                                            ? "text-[#c3cee0] hover:bg-[#1b2940]"
+                                            : "text-gray-600 hover:bg-blue-50"
                                             }`}
                                     >
                                         <input
@@ -793,14 +1671,14 @@ function App() {
                                         <span>{department.name}</span>
                                     </label>
                                 ))}
-            </div>
-        )}
-    </div>
+                            </div>
+                        )}
+                    </div>
 
-    {/* ETİKETLER */}
-    <div>
-        <button
-            type="button"
+                    {/* ETİKETLER */}
+                    <div>
+                        <button
+                            type="button"
                             onClick={() => {
                                 if (!sidebarOpen) {
                                     setSidebarOpen(true);
@@ -811,60 +1689,59 @@ function App() {
 
                             }}
                             className={
-                                selectedTag
+                                selectedTags.length > 0
                                     ? darkMode
-                                        ? "group w-full flex items-center gap-3 px-3 py-3 rounded-xl bg-blue-900/30 text-blue-300 transition-all duration-200"
+                                        ? "group w-full flex items-center gap-3 px-3 py-3 rounded-xl bg-blue-500/10 text-blue-300 border border-blue-500/10 transition-all duration-200"
                                         : "group w-full flex items-center gap-3 px-3 py-3 rounded-xl bg-blue-50 text-blue-700 transition-all duration-200"
                                     : darkMode
-                                        ? "group w-full flex items-center gap-3 px-3 py-3 rounded-xl text-gray-300 hover:bg-gray-800/80 hover:text-white transition-all duration-200"
+                                        ? "group w-full flex items-center gap-3 px-3 py-3 rounded-xl text-[#c3cee0] hover:bg-[#1b2940]/80 hover:text-white transition-all duration-200"
                                         : "group w-full flex items-center gap-3 px-3 py-3 rounded-xl text-gray-600 hover:bg-blue-50 hover:text-blue-700 transition-all duration-200"
-                            } 
-        >
-            <div className="flex items-center justify-between">
+                            }
+                        >
+                            <div className="flex items-center justify-between">
                                 <div
                                     className={`flex items-center ${sidebarOpen ? "justify-start gap-3" : "justify-center w-full"
                                         }`}
                                 >
-                    <svg
-                        xmlns="http://www.w3.org/2000/svg"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="2"
-                        className="w-5 h-5 shrink-0 transition-transform duration-200 group-hover:scale-110"
-                    >
-                        <path d="M20 12l-8 8-9-9V4h7z" />
-                        <circle cx="7.5" cy="8.5" r="1.5" />
-                    </svg>
+                                    <svg
+                                        xmlns="http://www.w3.org/2000/svg"
+                                        viewBox="0 0 24 24"
+                                        fill="none"
+                                        stroke="currentColor"
+                                        strokeWidth="2"
+                                        className="w-5 h-5 shrink-0 transition-transform duration-200 group-hover:scale-110"
+                                    >
+                                        <path d="M20 12l-8 8-9-9V4h7z" />
+                                        <circle cx="7.5" cy="8.5" r="1.5" />
+                                    </svg>
 
-                    {sidebarOpen && <span>Etiketler</span>}
-                </div>
+                                    {sidebarOpen && <span>Etiketler</span>}
+                                </div>
 
-                {sidebarOpen && (
-                    <svg
-                        xmlns="http://www.w3.org/2000/svg"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="2"
-                        className={`w-4 h-4 transition-transform duration-200 ${
-                            showTagMenu ? "rotate-180" : ""
-                        }`}
-                    >
-                        <path d="M6 9l6 6 6-6" />
-                    </svg>
-                )}
-            </div>
-        </button>
+                                {sidebarOpen && (
+                                    <svg
+                                        xmlns="http://www.w3.org/2000/svg"
+                                        viewBox="0 0 24 24"
+                                        fill="none"
+                                        stroke="currentColor"
+                                        strokeWidth="2"
+                                        className={`w-4 h-4 transition-transform duration-200 ${showTagMenu ? "rotate-180" : ""
+                                            }`}
+                                    >
+                                        <path d="M6 9l6 6 6-6" />
+                                    </svg>
+                                )}
+                            </div>
+                        </button>
 
-        {sidebarOpen && showTagMenu && (
-            <div className="mt-1 ml-3 space-y-1">
+                        {sidebarOpen && showTagMenu && (
+                            <div className="mt-1 ml-3 space-y-1">
                                 {uniqueTags.map((tag) => (
                                     <label
                                         key={tag.id}
                                         className={`w-full flex items-center gap-3 px-4 py-2 rounded-lg text-sm cursor-pointer transition ${darkMode
-                                                ? "text-gray-300 hover:bg-gray-800"
-                                                : "text-gray-600 hover:bg-blue-50"
+                                            ? "text-[#c3cee0] hover:bg-[#1b2940]"
+                                            : "text-gray-600 hover:bg-blue-50"
                                             }`}
                                     >
                                         <input
@@ -885,68 +1762,96 @@ function App() {
                                         <span>{tag.name}</span>
                                     </label>
                                 ))}
-            </div>
-        )}
-    </div>
+                            </div>
+                        )}
+                    </div>
 
-    {/* FAVORİLERİM */}
-    <button
-        type="button"
+                    {/* FAVORİLERİM */}
+                    <button
+                        type="button"
                         onClick={() => {
                             setShowFavoritesOnly(true);
                             setSelectedDepartment("");
                             setSelectedTag("");
+                            setSelectedDepartments([]);
+                            setSelectedTags([]);
                         }}
                         className={
                             showFavoritesOnly
                                 ? darkMode
-                                    ? "group w-full flex items-center gap-3 px-3 py-3 rounded-xl bg-blue-900/30 text-blue-300 transition-all duration-200"
+                                    ? "group w-full flex items-center gap-3 px-3 py-3 rounded-xl bg-blue-500/10 text-blue-300 border border-blue-500/10 transition-all duration-200"
                                     : "group w-full flex items-center gap-3 px-3 py-3 rounded-xl bg-blue-50 text-blue-700 transition-all duration-200"
                                 : darkMode
-                                    ? "group w-full flex items-center gap-3 px-3 py-3 rounded-xl text-gray-300 hover:bg-gray-800/80 hover:text-white transition-all duration-200"
+                                    ? "group w-full flex items-center gap-3 px-3 py-3 rounded-xl text-[#c3cee0] hover:bg-[#1b2940]/80 hover:text-white transition-all duration-200"
                                     : "group w-full flex items-center gap-3 px-3 py-3 rounded-xl text-gray-600 hover:bg-blue-50 hover:text-blue-700 transition-all duration-200"
                         }
-    >
+                    >
                         <div
                             className={`flex items-center ${sidebarOpen ? "justify-start gap-3" : "justify-center"
                                 }`}
                         >
-            <svg
-                xmlns="http://www.w3.org/2000/svg"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                className="w-5 h-5 shrink-0 transition-transform duration-200 group-hover:scale-110"
-            >
-                <path d="M12 2l3.09 6.26L22 9.27l-5 4.87L18.18 21 12 17.77 5.82 21 7 14.14 2 9.27l6.91-1.01z" />
-            </svg>
+                            <svg
+                                xmlns="http://www.w3.org/2000/svg"
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                stroke="currentColor"
+                                strokeWidth="2"
+                                className="w-5 h-5 shrink-0 transition-transform duration-200 group-hover:scale-110"
+                            >
+                                <path d="M12 2l3.09 6.26L22 9.27l-5 4.87L18.18 21 12 17.77 5.82 21 7 14.14 2 9.27l6.91-1.01z" />
+                            </svg>
 
-            {sidebarOpen && (
-                <span>Favorilerim ({favoriteSystemIds.length})</span>
-            )}
-        </div>
-                    </button>               
+                            {sidebarOpen && (
+                                <span>Favorilerim ({favoriteSystemIds.length})</span>
+                            )}
+                        </div>
+                    </button>
 
-</nav>                      
+                </nav>
             </aside>
 
-            <main className="flex-1 min-w-0">
+            <main
+                className={`w-full flex-1 min-w-0 transition-all duration-300 ${sidebarOpen ? "lg:ml-64" : "lg:ml-20"
+                    }`}
+            >
 
                 {/* ÜST NAVBAR */}
                 <header
                     className={`sticky top-0 z-40 w-full border-b transition-colors duration-300 ${darkMode
-                            ? "bg-gray-950/95 border-gray-800"
-                            : "bg-white/95 border-gray-200"
+                        ? "bg-[#0d1728]/95 border-[#1b2a42]"
+                        : "bg-white/95 border-[#e7ebf2]"
                         } backdrop-blur-xl`}
                 >
-                    <div className="px-5 py-4 flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex flex-col gap-3 px-3 py-3 sm:px-6 xl:flex-row xl:items-center xl:justify-between">
 
                         {/* SOL TARAF */}
-                        <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+                        <div className="flex w-full min-w-0 items-center gap-2 sm:gap-3 xl:w-auto">
+
+                            <button
+                                type="button"
+                                onClick={() => setSidebarOpen(true)}
+                                aria-label="Mobil menüyü aç"
+                                className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border transition-colors lg:hidden ${darkMode
+                                    ? "bg-[#121d30] border-[#263650] text-[#c3cee0] hover:bg-[#1b2940]"
+                                    : "bg-white border-gray-200 text-gray-600 hover:bg-gray-50"
+                                    }`}
+                            >
+                                <svg
+                                    xmlns="http://www.w3.org/2000/svg"
+                                    viewBox="0 0 24 24"
+                                    fill="none"
+                                    stroke="currentColor"
+                                    strokeWidth="2"
+                                    className="h-5 w-5"
+                                >
+                                    <path d="M4 6h16" />
+                                    <path d="M4 12h16" />
+                                    <path d="M4 18h16" />
+                                </svg>
+                            </button>
 
                             {/* ARAMA */}
-                            <div className="relative group w-full sm:w-auto">
+                            <div className="group relative min-w-0 flex-1 xl:flex-none">
                                 <svg
                                     xmlns="http://www.w3.org/2000/svg"
                                     viewBox="0 0 24 24"
@@ -954,8 +1859,8 @@ function App() {
                                     stroke="currentColor"
                                     strokeWidth="2"
                                     className={`absolute left-3.5 top-1/2 -translate-y-1/2 w-[18px] h-[18px] transition ${darkMode
-                                            ? "text-gray-500 group-focus-within:text-blue-400"
-                                            : "text-gray-400 group-focus-within:text-blue-600"
+                                        ? "text-[#667a99] group-focus-within:text-blue-400"
+                                        : "text-[#91a3be] group-focus-within:text-blue-600"
                                         }`}
                                 >
                                     <circle cx="11" cy="11" r="7" />
@@ -967,9 +1872,9 @@ function App() {
                                     placeholder="Sistem ara..."
                                     value={search}
                                     onChange={(e) => setSearch(e.target.value)}
-                                    className={`h-11 w-40 sm:w-52 lg:w-64 shrink-0 lg:focus:w-80 pl-11 pr-4 rounded-xl border text-sm outline-none transition-all duration-300 ${darkMode
-                                            ? "bg-gray-900 border-gray-800 text-white placeholder-gray-500 focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10"
-                                            : "bg-gray-50 border-gray-200 text-gray-900 placeholder-gray-400 focus:bg-white focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10"
+                                    className={`h-11 w-full min-w-0 pl-11 pr-10 rounded-xl border text-sm outline-none transition-all duration-200 sm:w-64 lg:w-80 ${darkMode
+                                        ? "bg-[#121d30] border-[#263650] text-slate-100 placeholder-slate-500 focus:bg-slate-800 focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10"
+                                        : "bg-gray-50 border-gray-200 text-gray-900 placeholder-gray-400 focus:bg-white focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10"
                                         }`}
                                 />
 
@@ -979,8 +1884,8 @@ function App() {
                                         type="button"
                                         onClick={() => setSearch("")}
                                         className={`absolute right-3 top-1/2 -translate-y-1/2 w-6 h-6 flex items-center justify-center rounded-md transition ${darkMode
-                                                ? "text-gray-500 hover:text-white hover:bg-gray-800"
-                                                : "text-gray-400 hover:text-gray-700 hover:bg-gray-200"
+                                            ? "text-[#667a99] hover:text-white hover:bg-[#1b2940]"
+                                            : "text-[#91a3be] hover:text-gray-700 hover:bg-gray-200"
                                             }`}
                                         title="Aramayı temizle"
                                     >
@@ -991,15 +1896,15 @@ function App() {
 
                             {/* AYRAÇ */}
                             <div
-                                className={`hidden sm:block h-7 w-px ${darkMode ? "bg-gray-800" : "bg-gray-200"
+                                className={`hidden sm:block h-7 w-px ${darkMode ? "bg-[#1b2a42]" : "bg-gray-200"
                                     }`}
                             />
 
                             {/* SIRALAMA */}
                             <div
-                                className={`relative flex h-11 w-40 shrink-0 sm:w-auto sm:min-w-[180px] items-center gap-2 pl-3 pr-3 rounded-xl border transition ${darkMode
-                                        ? "bg-gray-900 border-gray-800 hover:border-gray-700"
-                                        : "bg-gray-50 border-gray-200 hover:border-gray-300"
+                                className={`relative flex h-11 w-36 shrink-0 items-center gap-2 rounded-xl border pl-3 pr-3 transition sm:w-auto sm:min-w-[180px] ${darkMode
+                                    ? "bg-[#111d31] border-[#263854] hover:border-[#3a5071]"
+                                    : "bg-gray-50 border-gray-200 hover:border-gray-300"
                                     }`}
                             >
                                 <svg
@@ -1008,7 +1913,7 @@ function App() {
                                     fill="none"
                                     stroke="currentColor"
                                     strokeWidth="2"
-                                    className={`w-[18px] h-[18px] shrink-0 ${darkMode ? "text-gray-500" : "text-gray-400"
+                                    className={`w-[18px] h-[18px] shrink-0 ${darkMode ? "text-[#667a99]" : "text-[#91a3be]"
                                         }`}
                                 >
                                     <path d="M3 6h11" />
@@ -1021,12 +1926,29 @@ function App() {
                                 <select
                                     value={sortOption}
                                     onChange={(e) => setSortOption(e.target.value)}
-                                    className={`appearance-none bg-transparent outline-none cursor-pointer text-sm font-medium pr-7 ${darkMode ? "text-gray-200" : "text-gray-700"
+                                    className={`min-w-0 flex-1 appearance-none bg-transparent pr-6 text-sm font-medium outline-none cursor-pointer ${darkMode ? "text-slate-200" : "text-gray-700"
                                         }`}
                                 >
-                                    <option value="az">İsim: A-Z</option>
-                                    <option value="za">İsim: Z-A</option>
-                                    <option value="department">Departmana göre</option>
+                                    <option
+                                        value="az"
+                                        className={darkMode ? "bg-[#111d31] text-[#e7edf6]" : "bg-white text-gray-900"}
+                                    >
+                                        İsim: A-Z
+                                    </option>
+
+                                    <option
+                                        value="za"
+                                        className={darkMode ? "bg-[#111d31] text-[#e7edf6]" : "bg-white text-gray-900"}
+                                    >
+                                        İsim: Z-A
+                                    </option>
+
+                                    <option
+                                        value="department"
+                                        className={darkMode ? "bg-[#111d31] text-[#e7edf6]" : "bg-white text-gray-900"}
+                                    >
+                                        Departmana göre
+                                    </option>
                                 </select>
 
                                 <svg
@@ -1035,7 +1957,7 @@ function App() {
                                     fill="none"
                                     stroke="currentColor"
                                     strokeWidth="2"
-                                    className={`absolute right-3 w-4 h-4 pointer-events-none ${darkMode ? "text-gray-500" : "text-gray-400"
+                                    className={`absolute right-3 w-4 h-4 pointer-events-none ${darkMode ? "text-[#667a99]" : "text-[#91a3be]"
                                         }`}
                                 >
                                     <path d="m6 9 6 6 6-6" />
@@ -1044,7 +1966,7 @@ function App() {
                         </div>
 
                         {/* SAĞ TARAF */}
-                        <div className="flex items-center gap-2 sm:gap-3 ml-auto">
+                        <div className="flex w-full items-center justify-end gap-2 sm:gap-3 xl:ml-auto xl:w-auto">
 
                             {/* TEMA */}
                             <button
@@ -1056,15 +1978,15 @@ function App() {
                                 }}
                                 title={darkMode ? "Açık temaya geç" : "Koyu temaya geç"}
                                 className={`group relative w-11 h-11 flex items-center justify-center rounded-xl border overflow-hidden transition-all duration-300 ${darkMode
-                                        ? "bg-gray-900 border-gray-800 hover:border-gray-700"
-                                        : "bg-white border-gray-200 hover:border-blue-200 hover:bg-blue-50/40"
+                                    ? "bg-[#121d30] border-[#263650] hover:border-slate-600 hover:bg-slate-800"
+                                    : "bg-white border-gray-200 hover:border-blue-200 hover:bg-blue-50/40"
                                     }`}
                             >
                                 {/* HOVER HALO */}
                                 <span
                                     className={`absolute inset-1 rounded-lg scale-0 group-hover:scale-100 transition-transform duration-300 ${darkMode
-                                            ? "bg-blue-500/10"
-                                            : "bg-amber-400/10"
+                                        ? "bg-blue-500/10"
+                                        : "bg-amber-400/10"
                                         }`}
                                 />
 
@@ -1076,8 +1998,8 @@ function App() {
                                     stroke="currentColor"
                                     strokeWidth="2"
                                     className={`absolute w-5 h-5 transition-all duration-500 ease-out ${darkMode
-                                            ? "opacity-0 scale-50 rotate-90"
-                                            : "opacity-100 scale-100 rotate-0 text-amber-500"
+                                        ? "opacity-0 scale-50 rotate-90"
+                                        : "opacity-100 scale-100 rotate-0 text-amber-500"
                                         }`}
                                 >
                                     <circle cx="12" cy="12" r="4" />
@@ -1099,8 +2021,8 @@ function App() {
                                     stroke="currentColor"
                                     strokeWidth="2"
                                     className={`absolute w-5 h-5 transition-all duration-500 ease-out ${darkMode
-                                            ? "opacity-100 scale-100 rotate-0 text-blue-300"
-                                            : "opacity-0 scale-50 -rotate-90"
+                                        ? "opacity-100 scale-100 rotate-0 text-sky-300"
+                                        : "opacity-0 scale-50 -rotate-90"
                                         }`}
                                 >
                                     <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79Z" />
@@ -1109,15 +2031,15 @@ function App() {
 
                             {/* AYRAÇ */}
                             <div
-                                className={`hidden md:block h-7 w-px ${darkMode ? "bg-gray-800" : "bg-gray-200"
+                                className={`hidden md:block h-7 w-px ${darkMode ? "bg-[#1b2a42]" : "bg-gray-200"
                                     }`}
                             />
 
                             {/* GÖRÜNÜM SEÇİMİ */}
                             <div
                                 className={`flex items-center p-1 rounded-xl border ${darkMode
-                                        ? "bg-gray-900 border-gray-800"
-                                        : "bg-gray-50 border-gray-200"
+                                    ? "bg-[#111d31] border-[#263854]"
+                                    : "bg-gray-50 border-gray-200"
                                     }`}
                             >
                                 {/* GRID */}
@@ -1126,10 +2048,10 @@ function App() {
                                     onClick={() => setViewMode("grid")}
                                     title="Kart görünümü"
                                     className={`w-9 h-9 flex items-center justify-center rounded-lg transition-all ${viewMode === "grid"
-                                            ? "bg-blue-600 text-white shadow-sm"
-                                            : darkMode
-                                                ? "text-gray-500 hover:text-white hover:bg-gray-800"
-                                                : "text-gray-500 hover:text-gray-900 hover:bg-white"
+                                        ? "bg-blue-600 text-white shadow-sm"
+                                        : darkMode
+                                            ? "text-[#7890b2] hover:text-[#e7edf6] hover:bg-[#1b2940]"
+                                            : "text-[#667a99] hover:text-gray-900 hover:bg-white"
                                         }`}
                                 >
                                     <svg
@@ -1153,10 +2075,10 @@ function App() {
                                     onClick={() => setViewMode("list")}
                                     title="Liste görünümü"
                                     className={`w-9 h-9 flex items-center justify-center rounded-lg transition-all ${viewMode === "list"
-                                            ? "bg-blue-600 text-white shadow-sm"
-                                            : darkMode
-                                                ? "text-gray-500 hover:text-white hover:bg-gray-800"
-                                                : "text-gray-500 hover:text-gray-900 hover:bg-white"
+                                        ? "bg-blue-600 text-white shadow-sm"
+                                        : darkMode
+                                            ? "text-[#7890b2] hover:text-[#e7edf6] hover:bg-[#1b2940]"
+                                            : "text-[#667a99] hover:text-gray-900 hover:bg-white"
                                         }`}
                                 >
                                     <svg
@@ -1183,8 +2105,8 @@ function App() {
                                     type="button"
                                     onClick={adminLogout}
                                     className={`h-11 px-5 rounded-xl border text-sm font-semibold transition-all ${darkMode
-                                            ? "bg-gray-900 text-gray-200 border-gray-800 hover:bg-gray-800"
-                                            : "bg-white text-gray-700 border-gray-200 hover:bg-gray-50"
+                                        ? "bg-[#111d31] text-[#cbd5e1] border-[#263854] hover:bg-[#17263d] hover:border-[#3a5071] hover:text-white"
+                                        : "bg-white text-gray-700 border-gray-200 hover:bg-gray-50"
                                         }`}
                                 >
                                     Admin Çıkış
@@ -1202,145 +2124,147 @@ function App() {
                     </div>
 
                     {/* ALT MAVİ ÇİZGİ */}
-                    <div className="h-[2px] bg-gradient-to-r from-blue-600 via-blue-500/30 to-transparent" />
+                    <div className={`h-px ${darkMode ? "bg-[#1f3150]" : "bg-blue-600/20"}`} />
                 </header>
 
-                <div className="p-8">
+                <div className="p-4 sm:p-6 lg:p-8">
 
-                {showDepartmentForm && (
-                    <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-[100] p-4">
-                        <div
-                            className={`w-full max-w-md rounded-2xl shadow-xl p-6 ${darkMode
-                                    ? "bg-gray-800 text-white"
-                                    : "bg-white text-gray-900"
-                                }`}
-                        >
-                            <h2 className="text-2xl font-bold mb-5">
-                                Departman Ekle
-                            </h2>
+                    {/* SAYFA ÖZETİ / AKTİF FİLTRELER */}
+                    <section className="max-w-[1500px] mx-auto mb-6">
+                        <div className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
+                            <div>
+                                <p className={`text-xs font-semibold uppercase tracking-[0.16em] ${darkMode ? "text-blue-400" : "text-blue-600"}`}>
+                                    Sistem Kataloğu
+                                </p>
+                                <div className="mt-1 flex flex-wrap items-end gap-x-3 gap-y-1">
+                                    <h1 className={`text-2xl sm:text-3xl font-bold tracking-tight ${darkMode ? "text-[#f1f5f9]" : "text-gray-900"}`}>
+                                        Sistemler ve Servisler
+                                    </h1>
+                                    <span className={`pb-1 text-sm font-medium ${darkMode ? "text-[#8295b1]" : "text-gray-500"}`}>
+                                        {sortedSystems.length} sonuç
+                                    </span>
+                                </div>
+                                <p className={`mt-2 max-w-2xl text-sm leading-6 ${darkMode ? "text-[#91a3be]" : "text-gray-500"}`}>
+                                    Uygulama, servis ve ortam bağlantılarına tek ekrandan hızlıca erişin.
+                                </p>
+                            </div>
 
-                            <input
-                                type="text"
-                                placeholder="Departman adı"
-                                value={newDepartmentName}
-                                onChange={(e) => setNewDepartmentName(e.target.value)}
-                                    className={`w-full h-12 border rounded-xl px-4 text-sm outline-none transition-all focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 ${darkMode
-                                        ? "bg-gray-900 text-white border-gray-700 placeholder-gray-400"
-                                        : "bg-white text-gray-900 border-gray-300"
-                                    }`}
-                            />
-
-                            <div className="flex justify-end gap-3 mt-6">
+                            {(search || selectedDepartments.length > 0 || selectedTags.length > 0 || showFavoritesOnly) && (
                                 <button
                                     type="button"
                                     onClick={() => {
-                                        setShowDepartmentForm(false);
-                                        setNewDepartmentName("");
+                                        setSearch("");
+                                        setSelectedDepartment("");
+                                        setSelectedTag("");
+                                        setSelectedDepartments([]);
+                                        setSelectedTags([]);
+                                        setShowFavoritesOnly(false);
                                     }}
-                                    className={`px-4 py-2 rounded-lg ${darkMode
-                                            ? "bg-gray-700 text-white hover:bg-gray-600"
-                                            : "bg-gray-200 text-gray-900 hover:bg-gray-300"
+                                    className={`h-10 px-4 rounded-xl border text-sm font-semibold transition-colors ${darkMode
+                                        ? "bg-[#111d31] border-[#2a3d59] text-[#b9c7da] hover:bg-[#17263d] hover:text-white"
+                                        : "bg-white border-gray-200 text-gray-600 hover:bg-gray-50 hover:text-gray-900"
                                         }`}
                                 >
-                                    İptal
+                                    Filtreleri temizle
                                 </button>
-
-                                <button
-                                    type="button"
-                                    onClick={addDepartment}
-                                    className="px-4 py-2 bg-blue-600 text-white rounded-lg"
-                                >
-                                    Kaydet
-                                </button>
-                            </div>
+                            )}
                         </div>
-                    </div>
-                )}                    
 
-                    
-                {showAdminLogin && (
-                    <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4">
-                    <div
-                        className={`w-full max-w-md rounded-2xl shadow-xl p-6 ${darkMode
-                                ? "bg-gray-800 text-white"
-                                : "bg-white text-gray-900"
-                            }`}
-                    >
+                        {(search || selectedDepartments.length > 0 || selectedTags.length > 0 || showFavoritesOnly) && (
+                            <div className="mt-4 flex flex-wrap gap-2">
+                                {search && (
+                                    <span className={`inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs font-medium ${darkMode ? "bg-[#111d31] border-[#2a3d59] text-[#b9c7da]" : "bg-white border-gray-200 text-gray-600"}`}>
+                                        Arama: “{search}”
+                                    </span>
+                                )}
+                                {selectedDepartments.map((id) => {
+                                    const department = uniqueDepartments.find((item) => item.id === id);
+                                    return department ? (
+                                        <span key={id} className={`inline-flex items-center rounded-lg border px-3 py-1.5 text-xs font-medium ${darkMode ? "bg-blue-500/10 border-blue-500/20 text-blue-300" : "bg-blue-50 border-blue-100 text-blue-700"}`}>
+                                            {department.name}
+                                        </span>
+                                    ) : null;
+                                })}
+                                {selectedTags.map((id) => {
+                                    const tag = uniqueTags.find((item) => item.id === id);
+                                    return tag ? (
+                                        <span key={id} className={`inline-flex items-center rounded-lg border px-3 py-1.5 text-xs font-medium ${darkMode ? "bg-violet-500/10 border-violet-500/20 text-violet-300" : "bg-violet-50 border-violet-100 text-violet-700"}`}>
+                                            {tag.name}
+                                        </span>
+                                    ) : null;
+                                })}
+                                {showFavoritesOnly && (
+                                    <span className={`inline-flex items-center rounded-lg border px-3 py-1.5 text-xs font-medium ${darkMode ? "bg-amber-500/10 border-amber-500/20 text-amber-300" : "bg-amber-50 border-amber-100 text-amber-700"}`}>
+                                        ★ Favoriler
+                                    </span>
+                                )}
+                            </div>
+                        )}
+                    </section>
 
-                            <h2 className="text-2xl font-bold mb-5">
-                                Admin Girişi
-                            </h2>
-
-                            <div className="grid gap-4">
-                                <input
-                                    type="text"
-                                    placeholder="Kullanıcı adı"
-                                    value={adminUsername}
-                                    onChange={(e) => setAdminUsername(e.target.value)}
-                                className={`border rounded-xl px-4 py-3 ${darkMode
-                                        ? "bg-gray-900 text-white border-gray-700 placeholder-gray-400"
-                                        : "bg-white text-gray-900 border-gray-300"
-                                    }`}
-                                />
-
-                                <input
-                                    type="password"
-                                    placeholder="Şifre"
-                                    value={adminPassword}
-                                    onChange={(e) => setAdminPassword(e.target.value)}
-                                className={`border rounded-xl px-4 py-3 ${darkMode
-                                        ? "bg-gray-900 text-white border-gray-700 placeholder-gray-400"
-                                        : "bg-white text-gray-900 border-gray-300"
-                                    }`}
-                            />
-
-                            <label
-                                className={`flex items-center gap-2 text-sm ${darkMode ? "text-gray-300" : "text-gray-600"
+                    {showDepartmentForm && (
+                        <div className="fixed inset-0 bg-[#020617]/65 backdrop-blur-sm flex items-center justify-center z-[100] p-4">
+                            <div
+                                className={`w-full max-w-md rounded-2xl shadow-xl p-6 ${darkMode
+                                    ? "bg-[#111c2f] text-[#e7edf6] border border-[#263650]"
+                                    : "bg-white text-gray-900 border border-gray-200"
                                     }`}
                             >
+                                <h2 className="text-2xl font-bold mb-5">
+                                    Departman Ekle
+                                </h2>
+
                                 <input
-                                    type="checkbox"
-                                    checked={rememberAdmin}
-                                    onChange={(e) => setRememberAdmin(e.target.checked)}
+                                    type="text"
+                                    placeholder="Departman adı"
+                                    value={newDepartmentName}
+                                    onChange={(e) => setNewDepartmentName(e.target.value)}
+                                    className={`w-full h-12 border rounded-xl px-4 text-sm outline-none transition-all focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 ${darkMode
+                                        ? "bg-[#0d1728] text-[#e7edf6] border-[#2a3b56] placeholder-[#667a99]"
+                                        : "bg-white text-gray-900 border-gray-300"
+                                        }`}
                                 />
 
-                                Kullanıcı adını hatırla
-                            </label>
-
-                            </div>
-
-                            <div className="flex justify-end gap-3 mt-6">
-                                <button
-                                    onClick={() => setShowAdminLogin(false)}
-                                className={`px-4 py-2 rounded-lg ${darkMode
-                                        ? "bg-gray-700 text-white hover:bg-gray-600"
-                                        : "bg-gray-200 text-gray-900 hover:bg-gray-300"
-                                    }`}
+                                <div
+                                    className={`flex items-center justify-end gap-3 mt-6 pt-5 border-t ${darkMode ? "border-[#25344d]" : "border-gray-200"
+                                        }`}
                                 >
-                                    İptal
-                                </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            setShowDepartmentForm(false);
+                                            setNewDepartmentName("");
+                                        }}
+                                        className={`h-11 px-5 rounded-xl border text-sm font-semibold transition-all ${darkMode
+                                            ? "bg-[#162238] border-[#30415e] text-[#c3cee0] hover:bg-[#1b2940]"
+                                            : "bg-white border-gray-200 text-gray-700 hover:bg-gray-50"
+                                            }`}
+                                    >
+                                        İptal
+                                    </button>
 
-                                <button
-                                    onClick={adminLogin}
-                                    className="px-4 py-2 bg-blue-600 text-white rounded-lg"
-                                >
-                                    Giriş Yap
-                                </button>
+                                    <button
+                                        type="button"
+                                        onClick={addDepartment}
+                                        className="h-11 px-6 rounded-xl bg-blue-600 text-white text-sm font-semibold shadow-sm transition-all hover:bg-blue-700 hover:shadow-md active:scale-[0.98]"
+                                    >
+                                        Ekle
+                                    </button>
+                                </div>
                             </div>
-
                         </div>
-                    </div>
-            )}
+                    )}
 
-            {adminToken && showForm && (
-                <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4">
 
-                    <div
-                        className={`w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-2xl shadow-2xl p-7 ${darkMode
-                                ? "bg-gray-800 text-white"
-                                : "bg-white text-gray-900"
-                            }`}
-                    >
+                    {adminToken && showForm && (
+                        <div className="fixed inset-0 bg-[#020617]/65 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+
+                            <div
+                                className={`w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-2xl shadow-2xl p-7 ${darkMode
+                                    ? "bg-[#111c2f] text-[#e7edf6] border border-[#263650]"
+                                    : "bg-white text-gray-900"
+                                    }`}
+                            >
 
                                 <div className="flex justify-between items-start gap-4 mb-7">
                                     <div>
@@ -1349,33 +2273,47 @@ function App() {
                                         </h2>
 
                                         <p
-                                            className={`text-sm mt-1 ${darkMode ? "text-gray-400" : "text-gray-500"
+                                            className={`text-sm mt-1 ${darkMode ? "text-[#91a3be]" : "text-[#667a99]"
                                                 }`}
                                         >
                                             Sistem bilgilerini, etiketlerini ve ortam bağlantılarını tanımlayın.
+                                            <p className="text-xs text-red-500 mt-2">
+                                                * ile işaretlenen alanlar zorunludur.
+                                            </p>
                                         </p>
                                     </div>
 
-                            <button
-                                type="button"
-                                onClick={() => setShowForm(false)}
-                                        className={`w-10 h-10 flex items-center justify-center rounded-xl text-xl transition ${darkMode
-                                                ? "text-gray-500 hover:text-white hover:bg-gray-800"
-                                                : "text-gray-400 hover:text-gray-900 hover:bg-gray-100"
+                                    <button
+                                        type="button"
+                                         onClick={() => {
+                                            setShowForm(false);
+
+                                            setNewName("");
+                                            setNewDescription("");
+                                            setNewDepartmentId("");
+                                            setNewTag("");
+                                            setDevUrl("");
+                                            setTestUrl("");
+                                            setProdUrl("");
+                                            setNewColor("Blue");
+                                        }}
+                                        className={`w-10 h-10 flex items-center justify-center rounded-xl text-xl transition-all ${darkMode
+                                            ? "text-[#667a99] hover:text-white hover:bg-[#1b2940]"
+                                            : "text-[#91a3be] hover:text-gray-900 hover:bg-gray-100"
                                             }`}
-                                title="Kapat"
-                            >
-                                ×
-                            </button>
-                        </div>
+                                        title="Kapat"
+                                    >
+                                        ×
+                                    </button>
+                                </div>
 
                                 <div className="grid gap-5">
 
-                            {/* Genel Bilgiler */}
+                                    {/* Genel Bilgiler */}
                                     <div
                                         className={`rounded-2xl border p-5 ${darkMode
-                                                ? "bg-gray-800/50 border-gray-800"
-                                                : "bg-gray-50/70 border-gray-200"
+                                            ? "bg-[#152238] border-[#263650]"
+                                            : "bg-gray-50/70 border-gray-200"
                                             }`}
                                     >
                                         <div className="flex items-center gap-2 mb-4">
@@ -1397,85 +2335,103 @@ function App() {
                                                 <h3 className="text-sm font-bold">
                                                     Genel Bilgiler
                                                 </h3>
-                                                <p className={`text-xs ${darkMode ? "text-gray-500" : "text-gray-400"}`}>
+                                                <p className={`text-xs ${darkMode ? "text-[#667a99]" : "text-[#91a3be]"}`}>
                                                     Sistemin temel bilgileri
                                                 </p>
                                             </div>
                                         </div>
 
-                                <div className="grid gap-3">
-                                    <input
-                                        type="text"
-                                        placeholder="Sistem adı"
-                                        value={newName}
-                                        onChange={(e) => setNewName(e.target.value)}
-                                                className={`w-full h-12 border rounded-xl px-4 text-sm outline-none transition-all focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 ${darkMode
-                                                ? "bg-gray-900 text-white border-gray-700 placeholder-gray-400"
-                                                : "bg-white text-gray-900 border-gray-300"
-                                            }`}
-                                    />
-
-                                    <textarea
-                                        placeholder="Açıklama"
-                                        value={newDescription}
-                                        onChange={(e) => setNewDescription(e.target.value)}
-                                        rows="3"
-                                                className={`w-full border rounded-xl px-4 py-3 text-sm resize-none outline-none transition-all focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 ${darkMode
-                                                ? "bg-gray-900 text-white border-gray-700 placeholder-gray-400"
-                                                : "bg-white text-gray-900 border-gray-300"
-                                            }`}
-                                    />
-
-                                    <div>
-                                        <div className="flex items-center justify-between mb-2">
-                                            <label className="text-sm font-medium text-gray-700">
-                                                Departman
+                                        <div className="grid gap-3">
+                                            <label
+                                                className={`text-sm font-semibold ${darkMode ? "text-[#c3cee0]" : "text-gray-700"
+                                                    }`}
+                                            >
+                                                Sistem Adı <span className="text-red-500">*</span>
                                             </label>
 
-                                            <div className="flex gap-3">
-                                                <button
-                                                    type="button"
-                                                    onClick={() => setShowDepartmentForm(true)}
-                                                    className="text-sm text-blue-600 hover:text-blue-800 font-medium"
-                                                >
-                                                    + Departman Ekle
-                                                </button>
+                                            <input
+                                                type="text"
+                                                placeholder="Sistem adı"
+                                                value={newName}
+                                                onChange={(e) => setNewName(e.target.value)}
+                                                className={`w-full h-12 border rounded-xl px-4 text-sm outline-none transition-all focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 ${darkMode
+                                                    ? "bg-[#0d1728] text-[#e7edf6] border-[#2a3b56] placeholder-[#667a99]"
+                                                    : "bg-white text-gray-900 border-gray-300"
+                                                    }`}
+                                            />
 
-                                                <button
-                                                    type="button"
-                                                    onClick={deleteDepartment}
-                                                    className="text-sm text-red-600 hover:text-red-800 font-medium"
+                                            <textarea
+                                                placeholder="Açıklama"
+                                                value={newDescription}
+                                                onChange={(e) => setNewDescription(e.target.value)}
+                                                rows="3"
+                                                className={`w-full border rounded-xl px-4 py-3 text-sm resize-none outline-none transition-all focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 ${darkMode
+                                                    ? "bg-[#0d1728] text-[#e7edf6] border-[#2a3b56] placeholder-[#667a99]"
+                                                    : "bg-white text-gray-900 border-gray-300"
+                                                    }`}
+                                            />
+
+                                            <div>
+
+                                                <div className="flex items-center justify-between mb-2">
+                                                    <label
+                                                        className={`text-xs font-semibold ${darkMode ? "text-slate-300" : "text-gray-600"
+                                                            }`}
+                                                    >
+                                                        Departman <span className="text-red-500">*</span>
+                                                    </label>
+
+                                                    <div className="flex items-center gap-2">
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setShowDepartmentForm(true)}
+                                                            className={`h-8 px-3 rounded-lg border text-xs font-semibold transition-all ${darkMode
+                                                                ? "bg-[#111c2f] border-[#263650] text-blue-400 hover:bg-blue-500/10 hover:border-blue-500/40"
+                                                                : "bg-white border-gray-200 text-blue-600 hover:bg-blue-50 hover:border-blue-200"
+                                                                }`}
+                                                        >
+                                                            + Ekle
+                                                        </button>
+
+                                                        <button
+                                                            type="button"
+                                                            onClick={deleteDepartment}
+                                                            className={`h-8 px-3 rounded-lg border text-xs font-semibold transition-all ${darkMode
+                                                                ? "bg-[#111c2f] border-[#263650] text-red-400 hover:bg-red-500/10 hover:border-red-500/40"
+                                                                : "bg-white border-gray-200 text-red-600 hover:bg-red-50 hover:border-red-200"
+                                                                }`}
+                                                        >
+                                                            Sil
+                                                        </button>
+                                                    </div>
+                                                </div>
+
+                                                <select
+                                                    value={newDepartmentId}
+                                                    onChange={(e) => setNewDepartmentId(e.target.value)}
+                                                    className={`w-full h-12 border rounded-xl px-4 text-sm outline-none transition-all
+                                                    focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 ${darkMode
+                                                            ? "bg-[#0d1728] text-[#e7edf6] border-[#2a3b56]"
+                                                            : "bg-white text-gray-900 border-gray-300"
+                                                        }`}
                                                 >
-                                                    Departman Sil
-                                                </button>
+                                                    <option value="">Departman seç</option>
+
+                                                    {uniqueDepartments.map((department) => (
+                                                        <option key={department.id} value={department.id}>
+                                                            {department.name}
+                                                        </option>
+                                                    ))}
+                                                </select>
                                             </div>
                                         </div>
-
-                                        <select
-                                            value={newDepartmentId}
-                                            onChange={(e) => setNewDepartmentId(e.target.value)}
-                                            className={`w-full border rounded-xl px-4 py-3 ${darkMode
-                                                    ? "bg-gray-900 text-white border-gray-700"
-                                                    : "bg-white text-gray-900 border-gray-300"
-                                                }`}
-                                        >
-                                            <option value="">Departman seç</option>
-
-                                            {uniqueDepartments.map((department) => (
-                                                <option key={department.id} value={department.id}>
-                                                    {department.name}
-                                                </option>
-                                            ))}
-                                        </select>
                                     </div>
-                                </div>
-                            </div>
 
                                     {/* Etiket */}
                                     <div
                                         className={`rounded-2xl border p-5 ${darkMode
-                                                ? "bg-gray-800/50 border-gray-800"
-                                                : "bg-gray-50/70 border-gray-200"
+                                            ? "bg-[#152238] border-[#263650]"
+                                            : "bg-gray-50/70 border-gray-200"
                                             }`}
                                     >
                                         <div className="flex items-center gap-2 mb-4">
@@ -1499,7 +2455,7 @@ function App() {
                                                 </h3>
 
                                                 <p
-                                                    className={`text-xs ${darkMode ? "text-gray-500" : "text-gray-400"
+                                                    className={`text-xs ${darkMode ? "text-[#667a99]" : "text-[#91a3be]"
                                                         }`}
                                                 >
                                                     Sistemi tanımlayan etiketleri ekleyin
@@ -1513,13 +2469,13 @@ function App() {
                                             value={newTag}
                                             onChange={(e) => setNewTag(e.target.value)}
                                             className={`w-full h-12 border rounded-xl px-4 text-sm outline-none transition-all focus:ring-4 focus:ring-purple-500/10 focus:border-purple-500 ${darkMode
-                                                    ? "bg-gray-900 text-white border-gray-700 placeholder-gray-500"
-                                                    : "bg-white text-gray-900 border-gray-300 placeholder-gray-400"
+                                                ? "bg-[#0d1728] text-[#e7edf6] border-[#2a3b56] placeholder-[#667a99]"
+                                                : "bg-white text-gray-900 border-gray-300 placeholder-gray-400"
                                                 }`}
                                         />
 
                                         <p
-                                            className={`text-xs mt-2 ${darkMode ? "text-gray-500" : "text-gray-400"
+                                            className={`text-xs mt-2 ${darkMode ? "text-[#667a99]" : "text-[#91a3be]"
                                                 }`}
                                         >
                                             Birden fazla etiketi virgülle ayırabilirsiniz.
@@ -1529,8 +2485,8 @@ function App() {
                                     {/* Ortam Bağlantıları */}
                                     <div
                                         className={`rounded-2xl border p-5 ${darkMode
-                                                ? "bg-gray-800/50 border-gray-800"
-                                                : "bg-gray-50/70 border-gray-200"
+                                            ? "bg-[#152238] border-[#263650]"
+                                            : "bg-gray-50/70 border-gray-200"
                                             }`}
                                     >
                                         <div className="flex items-center gap-2 mb-4">
@@ -1554,7 +2510,7 @@ function App() {
                                                 </h3>
 
                                                 <p
-                                                    className={`text-xs ${darkMode ? "text-gray-500" : "text-gray-400"
+                                                    className={`text-xs ${darkMode ? "text-[#667a99]" : "text-[#91a3be]"
                                                         }`}
                                                 >
                                                     Geliştirme, test ve canlı ortam adreslerini tanımlayın
@@ -1570,7 +2526,7 @@ function App() {
                                                     <span className="w-2 h-2 rounded-full bg-blue-500" />
 
                                                     <label
-                                                        className={`text-xs font-semibold ${darkMode ? "text-gray-300" : "text-gray-600"
+                                                        className={`text-xs font-semibold ${darkMode ? "text-[#c3cee0]" : "text-gray-600"
                                                             }`}
                                                     >
                                                         Development
@@ -1583,8 +2539,8 @@ function App() {
                                                     value={devUrl}
                                                     onChange={(e) => setDevUrl(e.target.value)}
                                                     className={`w-full h-12 border rounded-xl px-4 text-sm outline-none transition-all focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 ${darkMode
-                                                            ? "bg-gray-900 text-white border-gray-700 placeholder-gray-500"
-                                                            : "bg-white text-gray-900 border-gray-300 placeholder-gray-400"
+                                                        ? "bg-[#0d1728] text-[#e7edf6] border-[#2a3b56] placeholder-[#667a99]"
+                                                        : "bg-white text-gray-900 border-gray-300 placeholder-gray-400"
                                                         }`}
                                                 />
                                             </div>
@@ -1595,7 +2551,7 @@ function App() {
                                                     <span className="w-2 h-2 rounded-full bg-amber-500" />
 
                                                     <label
-                                                        className={`text-xs font-semibold ${darkMode ? "text-gray-300" : "text-gray-600"
+                                                        className={`text-xs font-semibold ${darkMode ? "text-[#c3cee0]" : "text-gray-600"
                                                             }`}
                                                     >
                                                         Test
@@ -1608,8 +2564,8 @@ function App() {
                                                     value={testUrl}
                                                     onChange={(e) => setTestUrl(e.target.value)}
                                                     className={`w-full h-12 border rounded-xl px-4 text-sm outline-none transition-all focus:ring-4 focus:ring-amber-500/10 focus:border-amber-500 ${darkMode
-                                                            ? "bg-gray-900 text-white border-gray-700 placeholder-gray-500"
-                                                            : "bg-white text-gray-900 border-gray-300 placeholder-gray-400"
+                                                        ? "bg-[#0d1728] text-[#e7edf6] border-[#2a3b56] placeholder-[#667a99]"
+                                                        : "bg-white text-gray-900 border-gray-300 placeholder-gray-400"
                                                         }`}
                                                 />
                                             </div>
@@ -1620,11 +2576,12 @@ function App() {
                                                     <span className="w-2 h-2 rounded-full bg-emerald-500" />
 
                                                     <label
-                                                        className={`text-xs font-semibold ${darkMode ? "text-gray-300" : "text-gray-600"
-                                                            }`}
-                                                    >
-                                                        Production
-                                                    </label>
+                                                    className={`text-xs font-semibold ${
+                                                        darkMode ? "text-[#c3cee0]" : "text-gray-600"
+                                                    }`}
+                                                >
+                                                    Production <span className="text-red-500">*</span>
+                                                </label>
                                                 </div>
 
                                                 <input
@@ -1632,9 +2589,10 @@ function App() {
                                                     placeholder="https://example.com"
                                                     value={prodUrl}
                                                     onChange={(e) => setProdUrl(e.target.value)}
+                                                    required
                                                     className={`w-full h-12 border rounded-xl px-4 text-sm outline-none transition-all focus:ring-4 focus:ring-emerald-500/10 focus:border-emerald-500 ${darkMode
-                                                            ? "bg-gray-900 text-white border-gray-700 placeholder-gray-500"
-                                                            : "bg-white text-gray-900 border-gray-300 placeholder-gray-400"
+                                                        ? "bg-[#0d1728] text-[#e7edf6] border-[#2a3b56] placeholder-[#667a99]"
+                                                        : "bg-white text-gray-900 border-gray-300 placeholder-gray-400"
                                                         }`}
                                                 />
                                             </div>
@@ -1645,8 +2603,8 @@ function App() {
                                     {/* Kart Rengi */}
                                     <div
                                         className={`rounded-2xl border p-5 ${darkMode
-                                                ? "bg-gray-800/50 border-gray-800"
-                                                : "bg-gray-50/70 border-gray-200"
+                                            ? "bg-[#152238] border-[#263650]"
+                                            : "bg-gray-50/70 border-gray-200"
                                             }`}
                                     >
                                         <div className="flex items-center justify-between gap-4 mb-4">
@@ -1674,7 +2632,7 @@ function App() {
                                                     </h3>
 
                                                     <p
-                                                        className={`text-xs ${darkMode ? "text-gray-500" : "text-gray-400"
+                                                        className={`text-xs ${darkMode ? "text-[#667a99]" : "text-[#91a3be]"
                                                             }`}
                                                     >
                                                         Sistemi ayırt etmek için bir vurgu rengi seçin
@@ -1684,8 +2642,8 @@ function App() {
 
                                             <div
                                                 className={`flex items-center gap-2 px-3 py-2 rounded-xl border ${darkMode
-                                                        ? "bg-gray-900 border-gray-700 text-gray-300"
-                                                        : "bg-white border-gray-200 text-gray-600"
+                                                    ? "bg-[#162238] border-[#30415e] text-[#c3cee0]"
+                                                    : "bg-white border-gray-200 text-gray-600"
                                                     }`}
                                             >
                                                 <span
@@ -1694,28 +2652,20 @@ function App() {
                                                 />
 
                                                 <span className="text-xs font-semibold">
-                                                    {newColor === "Blue"
-    ? "Mavi"
-    : newColor === "Green"
-        ? "Yeşil"
-        : newColor === "Purple"
-            ? "Mor"
-            : newColor === "Red"
-                ? "Kırmızı"
-                : newColor === "Orange"
-                    ? "Turuncu"
-                    : newColor === "Pink"
-                        ? "Pembe"
-                        : newColor === "Cyan"
-                            ? "Camgöbeği"
-                            : newColor === "Indigo"
-                                ? "İndigo"
-                                :newColor === "Teal"
-                                        ? "Turkuaz"
-                                            : newColor === "#64748b"
-                                                ? "Gri"
-                                                : "Gri"}
-                                                </span>
+    {editColor.startsWith("#") && editColor !== "#64748b"
+        ? "Özel Renk"
+        : editColor === "Blue"
+            ? "Mavi"
+            : editColor === "Green"
+                ? "Yeşil"
+                : editColor === "Purple"
+                    ? "Mor"
+                    : editColor === "Red"
+                        ? "Kırmızı"
+                        : editColor === "Orange"
+                            ? "Turuncu"
+                            : "Gri"}
+</span>
                                             </div>
                                         </div>
 
@@ -1726,8 +2676,8 @@ function App() {
                                                 onClick={() => setNewColor("Blue")}
                                                 title="Mavi"
                                                 className={`relative w-11 h-11 rounded-xl bg-blue-500 transition-all duration-200 hover:scale-105 ${newColor === "Blue"
-                                                        ? "ring-4 ring-blue-500/20 scale-105"
-                                                        : "opacity-70 hover:opacity-100"
+                                                    ? "ring-4 ring-blue-500/20 scale-105"
+                                                    : "opacity-70 hover:opacity-100"
                                                     }`}
                                             >
                                                 {newColor === "Blue" && (
@@ -1742,8 +2692,8 @@ function App() {
                                                 onClick={() => setNewColor("Green")}
                                                 title="Yeşil"
                                                 className={`relative w-11 h-11 rounded-xl bg-green-500 transition-all duration-200 hover:scale-105 ${newColor === "Green"
-                                                        ? "ring-4 ring-green-500/20 scale-105"
-                                                        : "opacity-70 hover:opacity-100"
+                                                    ? "ring-4 ring-green-500/20 scale-105"
+                                                    : "opacity-70 hover:opacity-100"
                                                     }`}
                                             >
                                                 {newColor === "Green" && (
@@ -1758,8 +2708,8 @@ function App() {
                                                 onClick={() => setNewColor("Purple")}
                                                 title="Mor"
                                                 className={`relative w-11 h-11 rounded-xl bg-purple-500 transition-all duration-200 hover:scale-105 ${newColor === "Purple"
-                                                        ? "ring-4 ring-purple-500/20 scale-105"
-                                                        : "opacity-70 hover:opacity-100"
+                                                    ? "ring-4 ring-purple-500/20 scale-105"
+                                                    : "opacity-70 hover:opacity-100"
                                                     }`}
                                             >
                                                 {newColor === "Purple" && (
@@ -1774,8 +2724,8 @@ function App() {
                                                 onClick={() => setNewColor("Red")}
                                                 title="Kırmızı"
                                                 className={`relative w-11 h-11 rounded-xl bg-red-500 transition-all duration-200 hover:scale-105 ${newColor === "Red"
-                                                        ? "ring-4 ring-red-500/20 scale-105"
-                                                        : "opacity-70 hover:opacity-100"
+                                                    ? "ring-4 ring-red-500/20 scale-105"
+                                                    : "opacity-70 hover:opacity-100"
                                                     }`}
                                             >
                                                 {newColor === "Red" && (
@@ -1790,8 +2740,8 @@ function App() {
                                                 onClick={() => setNewColor("Orange")}
                                                 title="Turuncu"
                                                 className={`relative w-11 h-11 rounded-xl bg-orange-500 transition-all duration-200 hover:scale-105 ${newColor === "Orange"
-                                                        ? "ring-4 ring-orange-500/20 scale-105"
-                                                        : "opacity-70 hover:opacity-100"
+                                                    ? "ring-4 ring-orange-500/20 scale-105"
+                                                    : "opacity-70 hover:opacity-100"
                                                     }`}
                                             >
                                                 {newColor === "Orange" && (
@@ -1799,79 +2749,15 @@ function App() {
                                                         ✓
                                                     </span>
                                                 )}
-                                            </button>
-
-                                            <button
-                                                type="button"
-                                                onClick={() => setNewColor("Pink")}
-                                                title="Pembe"
-                                                className={`relative w-11 h-11 rounded-xl bg-pink-500 transition-all duration-200 hover:scale-105 ${newColor === "Pink"
-                                                        ? "ring-4 ring-pink-500/20 scale-105"
-                                                        : "opacity-70 hover:opacity-100"
-                                                    }`}
-                                            >
-                                                {newColor === "Pink" && (
-                                                    <span className="absolute inset-0 flex items-center justify-center text-white font-bold">
-                                                        ✓
-                                                    </span>
-                                                )}
-                                            </button>
-
-                                            <button
-                                                type="button"
-                                                onClick={() => setNewColor("Cyan")}
-                                                title="Camgöbeği"
-                                                className={`relative w-11 h-11 rounded-xl bg-cyan-500 transition-all duration-200 hover:scale-105 ${newColor === "Cyan"
-                                                        ? "ring-4 ring-cyan-500/20 scale-105"
-                                                        : "opacity-70 hover:opacity-100"
-                                                    }`}
-                                            >
-                                                {newColor === "Cyan" && (
-                                                    <span className="absolute inset-0 flex items-center justify-center text-white font-bold">
-                                                        ✓
-                                                    </span>
-                                                )}
-                                            </button>
-
-                                            <button
-                                                type="button"
-                                                onClick={() => setNewColor("Indigo")}
-                                                title="İndigo"
-                                                className={`relative w-11 h-11 rounded-xl bg-indigo-500 transition-all duration-200 hover:scale-105 ${newColor === "Indigo"
-                                                        ? "ring-4 ring-indigo-500/20 scale-105"
-                                                        : "opacity-70 hover:opacity-100"
-                                                    }`}
-                                            >
-                                                {newColor === "Indigo" && (
-                                                    <span className="absolute inset-0 flex items-center justify-center text-white font-bold">
-                                                        ✓
-                                                    </span>
-                                                )}
-                                            </button>
-
-                                            <button
-                                                type="button"
-                                                onClick={() => setNewColor("Teal")}
-                                                title="Turkuaz"
-                                                className={`relative w-11 h-11 rounded-xl bg-teal-500 transition-all duration-200 hover:scale-105 ${newColor === "Teal"
-                                                        ? "ring-4 ring-teal-500/20 scale-105"
-                                                        : "opacity-70 hover:opacity-100"
-                                                    }`}
-                                            >
-                                                {newColor === "Teal" && (
-                                                    <span className="absolute inset-0 flex items-center justify-center text-white font-bold">
-                                                        ✓
-                                                    </span>
-                                                )}
-                                            </button>
+                                            </button>                                          
 
                                             <button
                                                 type="button"
                                                 onClick={() => setNewColor("#64748b")}
                                                 title="Gri"
                                                 className={`relative w-11 h-11 rounded-xl bg-slate-500 transition-all duration-200 hover:scale-105 ${newColor === "#64748b"
-                                                        ? "ring-4 ring-slate-500/20 scale-105"
-                                                        : "opacity-70 hover:opacity-100"
+                                                    ? "ring-4 ring-slate-500/20 scale-105"
+                                                    : "opacity-70 hover:opacity-100"
                                                     }`}
                                             >
                                                 {newColor === "#64748b" && (
@@ -1880,42 +2766,86 @@ function App() {
                                                     </span>
                                                 )}
                                             </button>
+                                            <button
+                                                type="button"
+                                                title="Özel renk seç"
+                                                aria-label="Yeni sistem için özel renk seç"
+                                                onClick={() => openColorPicker("new", newColor)}
+                                                className={`relative w-11 h-11 rounded-xl cursor-pointer transition-all duration-200 hover:scale-105 overflow-hidden border border-gray-300 ${newColor.startsWith("#") && newColor !== "#64748b"
+                                                    ? "ring-4 ring-blue-500/30 scale-105"
+                                                    : "opacity-80 hover:opacity-100"
+                                                    }`}
+                                                style={{
+                                                    background: "conic-gradient(red, yellow, lime, cyan, blue, magenta, red)",
+                                                }}
+                                            >
+                                                <span className="absolute inset-0 flex items-center justify-center">
+                                                    <span className="w-5 h-5 rounded-full bg-white text-gray-700 flex items-center justify-center text-sm font-bold shadow">
+                                                        {newColor.startsWith("#") && newColor !== "#64748b" ? "✓" : "+"}
+                                                    </span>
+                                                </span>
+                                            </button>
 
                                         </div>
                                     </div>
+                                </div>
+
+                                <div className="flex justify-end gap-3 mt-6">
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            setShowForm(false);
+
+                                            setNewName("");
+                                            setNewDescription("");
+                                            setNewDepartmentId("");
+                                            setNewTag("");
+                                            setDevUrl("");
+                                            setTestUrl("");
+                                            setProdUrl("");
+                                            setNewColor("Blue");
+                                        }}
+                                        className={`px-4 py-2 rounded-lg ${darkMode
+                                            ? "bg-gray-700 text-white hover:bg-gray-600"
+                                            : "bg-gray-200 text-gray-900 hover:bg-gray-300"
+                                            }`}
+                                    >
+                                        İptal
+                                    </button>
+
+                                    <button
+    type="button"
+    onClick={saveSystem}
+    disabled={savingSystem}
+    className={`h-11 px-6 rounded-xl text-white text-sm font-semibold transition-all
+        ${
+            savingSystem
+                ? "bg-blue-500/70 cursor-not-allowed"
+                : "bg-blue-600 hover:bg-blue-500 active:scale-[0.98]"
+        }
+    `}
+>
+    {savingSystem ? (
+        <span className="flex items-center gap-2">
+            <span className="w-4 h-4 rounded-full border-2 border-white/30 border-t-white animate-spin" />
+            Kaydediliyor...
+        </span>
+    ) : (
+        "Kaydet"
+    )}
+</button>
+                                </div>
+
+                            </div>
                         </div>
+                    )}
 
-                        <div className="flex justify-end gap-3 mt-6">
-                            <button
-                                type="button"
-                                onClick={() => setShowForm(false)}
-                                className={`px-4 py-2 rounded-lg ${darkMode
-                                        ? "bg-gray-700 text-white hover:bg-gray-600"
-                                        : "bg-gray-200 text-gray-900 hover:bg-gray-300"
-                                    }`}
-                            >
-                                İptal
-                            </button>
-
-                            <button
-                                type="button"
-                                onClick={saveSystem}
-                                className="px-4 py-2 bg-blue-600 text-white rounded-lg"
-                            >
-                                Kaydet
-                            </button>
-                        </div>
-                        
-                    </div>
-                </div>
-            )}
-
-            {selectedSystem && (
-                        <div className="fixed inset-0 bg-black/50 backdrop-blur-[2px] flex items-center justify-center z-[80] p-4">
-                    <div
+                    {selectedSystem && (
+                        <div className="fixed inset-0 bg-[#020617]/65 backdrop-blur-sm flex items-center justify-center z-[80] p-4">
+                            <div
                                 className={`relative w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-3xl shadow-2xl border ${darkMode
-                                        ? "bg-gray-900 text-white border-gray-800"
-                                        : "bg-white text-gray-900 border-gray-200"
+                                    ? "bg-[#111c2f] text-[#e7edf6] border-[#263650]"
+                                    : "bg-white text-gray-900 border-gray-200"
                                     }`}
                             >
 
@@ -1930,23 +2860,23 @@ function App() {
 
                                     <div className="flex justify-between items-start gap-5 mb-7">
 
-                            <div>
-                                <h2
+                                        <div>
+                                            <h2
                                                 className={`text-2xl sm:text-[28px] font-bold tracking-tight leading-tight ${darkMode ? "text-gray-100" : "text-gray-900"
-                                        }`}
-                                >
-                                    {selectedSystem.name}
-                                </h2>
+                                                    }`}
+                                            >
+                                                {selectedSystem.name}
+                                            </h2>
 
-                                <p
-                                                className={`text-sm mt-2 font-medium ${darkMode ? "text-gray-300" : "text-gray-500"
-                                        }`}
-                                >
-                                    {selectedSystem.department?.name || "Departman yok"}
-                                </p>
-                            </div>
+                                            <p
+                                                className={`text-sm mt-2 font-medium ${darkMode ? "text-[#c3cee0]" : "text-[#667a99]"
+                                                    }`}
+                                            >
+                                                {selectedSystem.department?.name || "Departman yok"}
+                                            </p>
+                                        </div>
 
-                                <div className="flex items-center gap-2 w-fit">
+                                        <div className="flex items-center gap-2 w-fit">
                                             <button
                                                 type="button"
                                                 onClick={(e) => {
@@ -1954,12 +2884,12 @@ function App() {
                                                     toggleFavorite(selectedSystem.id);
                                                 }}
                                                 className={`w-10 h-10 flex items-center justify-center rounded-xl text-2xl transition-all ${favoriteSystemIds.includes(selectedSystem.id)
-                                                        ? darkMode
-                                                            ? "bg-yellow-400/10 text-yellow-400"
-                                                            : "bg-yellow-50 text-yellow-500"
-                                                        : darkMode
-                                                            ? "text-gray-600 hover:text-yellow-400 hover:bg-gray-800"
-                                                            : "text-gray-300 hover:text-yellow-500 hover:bg-gray-100"
+                                                    ? darkMode
+                                                        ? "bg-yellow-400/10 text-yellow-400"
+                                                        : "bg-yellow-50 text-yellow-500"
+                                                    : darkMode
+                                                        ? "text-gray-600 hover:text-yellow-400 hover:bg-[#1b2940]"
+                                                        : "text-[#c3cee0] hover:text-yellow-500 hover:bg-gray-100"
                                                     }`}
                                                 title={
                                                     favoriteSystemIds.includes(selectedSystem.id)
@@ -1970,35 +2900,35 @@ function App() {
                                                 ★
                                             </button>
 
-                                <button
-                                    type="button"
-                                    onClick={() => setSelectedSystem(null)}
-                                            className={`w-10 h-10 flex items-center justify-center rounded-xl text-xl transition-all ${darkMode
-                                            ? "text-gray-400 hover:text-white"
-                                            : "text-gray-500 hover:text-black"
-                                        }`}
-                                    title="Kapat"
-                                >
-                                    ×
-                                </button>
-                            </div>
-                        </div>
+                                            <button
+                                                type="button"
+                                                onClick={() => setSelectedSystem(null)}
+                                                className={`w-10 h-10 flex items-center justify-center rounded-xl text-xl transition-all ${darkMode
+                                                    ? "text-[#91a3be] hover:text-white"
+                                                    : "text-[#667a99] hover:text-black"
+                                                    }`}
+                                                title="Kapat"
+                                            >
+                                                ×
+                                            </button>
+                                        </div>
+                                    </div>
 
                                     <div
                                         className={`rounded-2xl p-4 mb-6 border ${darkMode
-                                                ? "bg-gray-800/60 border-gray-800"
-                                                : "bg-gray-50 border-gray-200"
+                                            ? "bg-[#152238] border-[#263854]"
+                                            : "bg-gray-50 border-gray-200"
                                             }`}
                                     >
                                         <p
-                                            className={`text-[11px] font-bold tracking-wider uppercase mb-2 ${darkMode ? "text-gray-500" : "text-gray-400"
+                                            className={`text-[11px] font-bold tracking-wider uppercase mb-2 ${darkMode ? "text-[#667a99]" : "text-[#91a3be]"
                                                 }`}
                                         >
                                             Açıklama
                                         </p>
 
                                         <p
-                                            className={`text-sm leading-6 ${darkMode ? "text-gray-300" : "text-gray-600"
+                                            className={`text-sm leading-6 ${darkMode ? "text-[#c3cee0]" : "text-gray-600"
                                                 }`}
                                         >
                                             {selectedSystem.description?.trim()
@@ -2008,59 +2938,59 @@ function App() {
                                     </div>
 
                                     <p
-                                        className={`text-[11px] font-bold tracking-wider uppercase mb-3 ${darkMode ? "text-gray-500" : "text-gray-400"
+                                        className={`text-[11px] font-bold tracking-wider uppercase mb-3 ${darkMode ? "text-[#667a99]" : "text-[#91a3be]"
                                             }`}
                                     >
                                     </p>
 
-                                        {selectedSystem.tags?.length > 0 && (
-                                            <div className="mb-6">
-                                                <p
-                                                    className={`text-[11px] font-bold tracking-wider uppercase mb-3 ${darkMode ? "text-gray-500" : "text-gray-400"
-                                                        }`}
-                                                >
-                                                    Etiketler
-                                                </p>
+                                    {selectedSystem.tags?.length > 0 && (
+                                        <div className="mb-6">
+                                            <p
+                                                className={`text-[11px] font-bold tracking-wider uppercase mb-3 ${darkMode ? "text-[#667a99]" : "text-[#91a3be]"
+                                                    }`}
+                                            >
+                                                Etiketler
+                                            </p>
 
-                                                <div className="flex flex-wrap gap-2">
-                                                    {selectedSystem.tags.map((tag) => (
-                                                        <span
-                                                            key={tag.id}
-                                                            className={`px-3 py-1.5 rounded-lg border text-xs font-semibold ${darkMode
-                                                                    ? "bg-gray-800 border-gray-700 text-gray-300"
-                                                                    : "bg-gray-50 border-gray-200 text-gray-600"
-                                                                }`}
-                                                        >
-                                                            {tag.name}
-                                                        </span>
-                                                    ))}
-                                                </div>
+                                            <div className="flex flex-wrap gap-2">
+                                                {selectedSystem.tags.map((tag) => (
+                                                    <span
+                                                        key={tag.id}
+                                                        className={`px-3 py-1.5 rounded-lg border text-xs font-semibold ${darkMode
+                                                            ? "bg-[#162238] border-[#30415e] text-[#c3cee0]"
+                                                            : "bg-gray-50 border-gray-200 text-gray-600"
+                                                            }`}
+                                                    >
+                                                        {tag.name}
+                                                    </span>
+                                                ))}
                                             </div>
+                                        </div>
                                     )}
 
                                     <p
-                                        className={`text-[11px] font-bold tracking-wider uppercase mb-3 ${darkMode ? "text-gray-500" : "text-gray-400"
+                                        className={`text-[11px] font-bold tracking-wider uppercase mb-3 ${darkMode ? "text-[#667a99]" : "text-[#91a3be]"
                                             }`}
                                     >
                                         Bağlantılar
                                     </p>
 
-                        <div className="grid gap-3">
-                                    {selectedSystem.links
-                                        ?.filter(
-                                            (link) =>
-                                                adminToken ||
-                                                link.environment === "Production"
-                                        )
-                                        .map((link) => (
-                                <div
-                                    key={link.id}
-                                                className={`flex flex-col gap-2 ${adminToken ? "sm:flex-row sm:items-center" : ""
-                                                    }`}
-                                >
-                                                {adminToken && (
-                                                    <span
-                                                        className={`inline-block px-2.5 py-1 rounded-full text-xs font-semibold min-w-28 text-center ${darkMode
+                                    <div className="grid gap-3">
+                                        {selectedSystem.links
+                                            ?.filter(
+                                                (link) =>
+                                                    adminToken ||
+                                                    link.environment === "Production"
+                                            )
+                                            .map((link) => (
+                                                <div
+                                                    key={link.id}
+                                                    className={`flex flex-col gap-2 ${adminToken ? "sm:flex-row sm:items-center" : ""
+                                                        }`}
+                                                >
+                                                    {adminToken && (
+                                                        <span
+                                                            className={`inline-block px-2.5 py-1 rounded-full text-xs font-semibold min-w-28 text-center ${darkMode
                                                                 ? link.environment === "Development"
                                                                     ? "bg-blue-900/40 text-blue-200"
                                                                     : link.environment === "Test"
@@ -2071,260 +3001,271 @@ function App() {
                                                                     : link.environment === "Test"
                                                                         ? "bg-amber-100 text-amber-700"
                                                                         : "bg-green-100 text-green-700"
+                                                                }`}
+                                                        >
+                                                            {link.environment}
+                                                        </span>
+                                                    )}
+
+                                                    <div
+                                                        className={`flex flex-1 items-center border rounded-xl overflow-hidden transition-all ${darkMode
+                                                            ? "bg-[#101a2c] border-[#283952] hover:border-[#385071]"
+                                                            : "bg-gray-50 border-gray-200 hover:border-blue-200 hover:bg-white"
                                                             }`}
                                                     >
-                                                        {link.environment}
-                                                    </span>
-                                                )}
-
-                                                <div
-                                                    className={`flex flex-1 items-center border rounded-xl overflow-hidden transition-all ${darkMode
-                                                            ? "bg-gray-950/70 border-gray-800 hover:border-gray-700"
-                                                            : "bg-gray-50 border-gray-200 hover:border-blue-200 hover:bg-white"
-                                                        }`}
-                                                >
-                                        <span
-                                                        className={`flex-1 min-w-0 px-4 py-3 text-sm truncate font-medium
+                                                        <span
+                                                            className={`flex-1 min-w-0 px-4 py-3 text-sm truncate font-medium
                                                             transition-colors duration-200
                                                             ${darkMode
-                                                                ? "text-gray-300 group-hover/url:text-gray-100"
-                                                                : "text-gray-600 group-hover/url:text-gray-900"
-                                                            }
+                                                                    ? "text-[#c3cee0] group-hover/url:text-gray-100"
+                                                                    : "text-gray-600 group-hover/url:text-gray-900"
+                                                                }
                                                         `}
-                                        >
-                                            {link.url}
-                                                    </span>
-
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => copyLink(link.url)}
-                                                        className={`px-3 py-2 border-l transition ${darkMode
-                                                                ? "border-gray-700 text-gray-300 hover:bg-gray-700 hover:text-white"
-                                                                : "border-gray-200 text-gray-500 hover:bg-gray-100 hover:text-gray-900"
-                                                            }`}
-                                                        title="Linki kopyala"
-                                                    >
-                                                        <svg
-                                                            xmlns="http://www.w3.org/2000/svg"
-                                                            viewBox="0 0 24 24"
-                                                            fill="none"
-                                                            stroke="currentColor"
-                                                            strokeWidth="2"
-                                                            className="w-4 h-4"
                                                         >
-                                                            <rect x="9" y="9" width="11" height="11" rx="2" />
-                                                            <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
-                                                        </svg>
-                                                    </button>
+                                                            {link.url}
+                                                        </span>
 
-                                        <button
-                                            type="button"
-                                            onClick={() => openLink(link.url)}
-                                                    className="h-11 px-5 bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700 transition-colors"
-                                        >
-                                            Aç
-                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => copyLink(link.url)}
+                                                            className={`px-3 py-2 border-l transition ${darkMode
+                                                                ? "border-[#30415e] text-[#c3cee0] hover:bg-[#1c2b44] hover:text-white"
+                                                                : "border-gray-200 text-[#667a99] hover:bg-gray-100 hover:text-gray-900"
+                                                                }`}
+                                                            title="Linki kopyala"
+                                                        >
+                                                            <svg
+                                                                xmlns="http://www.w3.org/2000/svg"
+                                                                viewBox="0 0 24 24"
+                                                                fill="none"
+                                                                stroke="currentColor"
+                                                                strokeWidth="2"
+                                                                className="w-4 h-4"
+                                                            >
+                                                                <rect x="9" y="9" width="11" height="11" rx="2" />
+                                                                <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                                                            </svg>
+                                                        </button>
+
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => openLink(link.url)}
+                                                            className="h-11 px-5 bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700 transition-colors"
+                                                        >
+                                                            Aç
+                                                        </button>
+                                                    </div>
+                                                </div>
+                                            ))}
                                     </div>
                                 </div>
-                                        ))}
-                                </div>
+                            </div>
                         </div>
+                    )}
+
+
+                    <div className="max-w-[1500px] mx-auto mb-6">
+
+
                     </div>
-                </div>
-            )}
-            
 
-            <div className="max-w-5xl mx-auto mb-8">            
-
-                
-            </div>
-
-            {sortedSystems.length === 0 ? (
-                <p className="text-center text-gray-500">
-                    {showFavoritesOnly
-                        ? "Henüz favori sistemin yok."
-                        : "Sistem bulunamadı."}
-                </p>
-            ) : (
-                    <div
-                        className={
-                            viewMode === "grid"
-                                ? "grid gap-6 md:grid-cols-2 lg:grid-cols-3"
-                                : "flex flex-col gap-4"
-                        }
-                    >
-                        {sortedSystems.map((system) => (
+                    {sortedSystems.length === 0 ? (
+                        <div className={`max-w-2xl mx-auto mt-10 rounded-2xl border px-6 py-10 text-center ${darkMode ? "bg-[#111c2f] border-[#243651]" : "bg-white border-gray-200"}`}>
+                            <div className={`mx-auto flex h-11 w-11 items-center justify-center rounded-xl ${darkMode ? "bg-[#18263d] text-[#91a3be]" : "bg-gray-100 text-gray-500"}`}>
+                                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="w-5 h-5">
+                                    <circle cx="11" cy="11" r="7" />
+                                    <path d="m20 20-3.5-3.5" />
+                                </svg>
+                            </div>
+                            <h3 className={`mt-4 text-base font-semibold ${darkMode ? "text-[#e7edf6]" : "text-gray-900"}`}>
+                                {showFavoritesOnly ? "Henüz favori sistemin yok" : "Eşleşen sistem bulunamadı"}
+                            </h3>
+                            <p className={`mt-1 text-sm ${darkMode ? "text-[#8295b1]" : "text-gray-500"}`}>
+                                {showFavoritesOnly ? "Sık kullandığın sistemleri yıldızlayarak burada toplayabilirsin." : "Arama ifadesini veya aktif filtreleri değiştirerek tekrar deneyebilirsin."}
+                            </p>
+                        </div>
+                    ) : (
                         <div
-                        key={system.id}
-                                onClick={() => setSelectedSystem(system)}
+                            className={
+                                viewMode === "grid"
+                                   ? "max-w-[1500px] mx-auto grid gap-4 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4"
+                                    : "max-w-[1500px] mx-auto flex flex-col gap-3"
+                            }
+                        >
+                            {sortedSystems.map((system) => (
+                                <div
+                                    key={system.id}
+                                    onClick={() => setSelectedSystem(system)}
 
-                                className={`group relative overflow-hidden border rounded-2xl
+                                    className={`group relative overflow-hidden border rounded-2xl
                                     transition-all duration-300 cursor-pointer
-                                    hover:-translate-y-1.5 hover:shadow-2xl
+                                    hover:-translate-y-px hover:shadow-[0_12px_28px_rgba(0,0,0,0.18)]
                                     ${darkMode
-                                        ? "bg-gradient-to-br from-gray-900 to-gray-900/90 border-gray-800 hover:border-gray-700 shadow-lg shadow-black/20"
-                                        : "bg-gradient-to-br from-white to-gray-50/60 border-gray-200/80 hover:border-blue-200 shadow-md shadow-gray-200/50"
-                                    }
+                                            ? "bg-[#111c2f] border-[#243651] hover:border-[#365173] shadow-[0_8px_24px_rgba(0,0,0,0.14)]"
+                                            : "bg-gradient-to-br from-white to-gray-50/60 border-gray-200/80 hover:border-blue-200 shadow-md shadow-gray-200/50"
+                                        }
                                         ${viewMode === "list"
-                                        ? "flex flex-col xl:flex-row xl:items-center gap-4 p-5"
-                                        : "h-full flex flex-col p-6"
-                                    }`}
-                            >
-
-                                {/* KART ÜST RENK ÇİZGİSİ */}
-                                <div
-                                    className="absolute top-0 left-0 right-0 h-1.5 transition-all duration-300 group-hover:h-2"
-                                    style={{
-                                        backgroundColor:
-                                            system.color === "Slate"
-                                                ? "#64748b"
-                                                : system.color || "#3b82f6",
-                                    }}
-                                />
-
-                                <div
-                                    className="absolute -top-16 -right-16 w-36 h-36 rounded-full opacity-[0.07] blur-2xl pointer-events-none transition-all duration-500 group-hover:opacity-[0.12]"
-                                    style={{
-                                        backgroundColor:
-                                            system.color === "Slate"
-                                                ? "#64748b"
-                                                : system.color || "#3b82f6",
-                                    }}
-                                />
-
-                                <div
-                                    className={
-                                        viewMode === "list"
-                                            ? "w-full xl:w-72 xl:shrink-0"
-                                            : ""
-                                    }
+    ? "flex flex-col xl:flex-row xl:items-center gap-3 p-4"
+    : "flex flex-col p-4"
+}`}
                                 >
-                                {viewMode === "grid" && (
+
+                                    {/* KART ÜST RENK ÇİZGİSİ */}
                                     <div
-                                        className={`absolute bottom-4 right-4 opacity-0 translate-x-1
+                                        className="absolute top-0 left-0 right-0 h-1"
+                                        style={{
+                                            backgroundColor:
+                                                system.color === "Slate"
+                                                    ? "#64748b"
+                                                    : system.color || "#3b82f6",
+                                        }}
+                                    />
+
+                                   <div
+    className="absolute -top-12 -right-12 w-28 h-28 rounded-full opacity-[0.03] blur-2xl pointer-events-none transition-all duration-300 group-hover:opacity-[0.05]"
+                                        style={{
+                                            backgroundColor:
+                                                system.color === "Slate"
+                                                    ? "#64748b"
+                                                    : system.color || "#3b82f6",
+                                        }}
+                                    />
+
+                                    <div
+                                        className={
+                                            viewMode === "list"
+                                                ? "w-full xl:w-72 xl:shrink-0"
+                                                : ""
+                                        }
+                                    >
+                                        {viewMode === "grid" && (
+                                            <div
+                                                className={`absolute bottom-4 right-4 opacity-0 translate-x-1
                                             group-hover:opacity-100 group-hover:translate-x-0
                                             transition-all duration-300 pointer-events-none
-                                            ${darkMode ? "text-gray-600" : "text-gray-300"}
+                                            ${darkMode ? "text-slate-500" : "text-[#c3cee0]"}
                                         `}
-                                    >
-                                        <svg
-                                            xmlns="http://www.w3.org/2000/svg"
-                                            viewBox="0 0 24 24"
-                                            fill="none"
-                                            stroke="currentColor"
-                                            strokeWidth="2"
-                                            className="w-4 h-4"
-                                        >
-                                            <path d="M9 18l6-6-6-6" />
-                                            </svg>
-                                        </div>
-                                    )}
-
-                            {/* ÜST KISIM */}
-                                <div className="flex items-start justify-between gap-4 mb-5 pt-1">
-                                <div>
-                                            <h2
-                                                className={`text-[20px] font-bold tracking-tight leading-tight transition-all duration-300 ${darkMode
-                                                        ? "text-white group-hover:text-blue-300"
-                                                        : "text-gray-900 group-hover:text-blue-700"
-                                                    }`}
                                             >
-                                        {system.name}
-                                    </h2>
+                                                <svg
+                                                    xmlns="http://www.w3.org/2000/svg"
+                                                    viewBox="0 0 24 24"
+                                                    fill="none"
+                                                    stroke="currentColor"
+                                                    strokeWidth="2"
+                                                    className="w-4 h-4"
+                                                >
+                                                    <path d="M9 18l6-6-6-6" />
+                                                </svg>
+                                            </div>
+                                        )}
 
-                                            <div className="mt-2">
-                                                <span
-                                                    className={`inline-flex items-center gap-1.5 text-xs font-semibold ${darkMode ? "text-gray-400" : "text-gray-500"
+                                        {/* ÜST KISIM */}
+                                        <div className="flex items-start justify-between gap-3 mb-3">
+                                            <div>
+                                                <h2
+                                                    className={`text-[18px] font-semibold tracking-tight leading-tight transition-all duration-300 ${darkMode
+                                                        ? "text-[#edf3fb] group-hover:text-blue-300"
+                                                        : "text-gray-900 group-hover:text-blue-700"
                                                         }`}
                                                 >
+                                                    {system.name}
+                                                </h2>
+
+                                                <div className="mt-2">
                                                     <span
-                                                        className="w-1.5 h-1.5 rounded-full"
-                                                        style={{
-                                                            backgroundColor: system.color || "#3b82f6",
-                                                        }}
-                                                    />
+                                                        className={`inline-flex items-center gap-1.5 text-xs font-semibold ${darkMode ? "text-[#91a3be]" : "text-[#667a99]"
+                                                            }`}
+                                                    >
+                                                        <span
+                                                            className="w-1.5 h-1.5 rounded-full"
+                                                            style={{
+                                                                backgroundColor:
+                                                                    system.color === "Slate"
+                                                                        ? "#64748b"
+                                                                        : system.color || "#3b82f6",
+                                                            }}
+                                                        />
 
-                                                    {system.department?.name || "Departman yok"}
-                                                </span>
+                                                        {system.department?.name || "Departman yok"}
+                                                    </span>
+                                                </div>
                                             </div>
-                                </div>
 
-                                        <div className="flex items-center gap-2">
-                                            <button
-                                                type="button"
-                                                onClick={(e) => {
-                                                    e.stopPropagation();
-                                                    toggleFavorite(system.id);
-                                                }}
-                                                className={`relative w-9 h-9 flex items-center justify-center rounded-xl
+                                            <div className="flex items-center gap-2">
+                                                <button
+                                                    type="button"
+                                                    onClick={(e) => {
+                                                        e.stopPropagation();
+                                                        toggleFavorite(system.id);
+                                                    }}
+                                                    className={`relative w-9 h-9 flex items-center justify-center rounded-xl
                                                     transition-all duration-300
-                                                    ${
-                                                         favoriteSystemIds.includes(system.id)
+                                                    ${favoriteSystemIds.includes(system.id)
                                                             ? darkMode
-                                                                 ? "bg-yellow-400/10 text-yellow-400 shadow-sm shadow-yellow-400/10"
+                                                                ? "bg-yellow-400/10 text-yellow-400 shadow-sm shadow-yellow-400/10"
                                                                 : "bg-yellow-50 text-yellow-500 border border-yellow-200 shadow-sm"
                                                             : darkMode
-                                                                ? "text-gray-600 hover:text-yellow-400 hover:bg-gray-800"
-                                                                : "text-gray-300 hover:text-yellow-500 hover:bg-gray-100"
-                                                    }
+                                                                ? "text-gray-600 hover:text-yellow-400 hover:bg-[#1b2940]"
+                                                                : "text-[#c3cee0] hover:text-yellow-500 hover:bg-gray-100"
+                                                        }
                                                     hover:scale-110 active:scale-95
                                                 `}
-                                                title={
-                                                    favoriteSystemIds.includes(system.id)
-                                                        ? "Favoriden çıkar"
-                                                        : "Favoriye ekle"
-                                                }
-                                            >
-                                                <span
-                                                    className={`transition-all duration-300 ${favoriteSystemIds.includes(system.id)
+                                                    title={
+                                                        favoriteSystemIds.includes(system.id)
+                                                            ? "Favoriden çıkar"
+                                                            : "Favoriye ekle"
+                                                    }
+                                                >
+                                                    <span
+                                                        className={`transition-all duration-300 ${favoriteSystemIds.includes(system.id)
                                                             ? "scale-110 rotate-6"
                                                             : "scale-100 rotate-0"
-                                                        }`}
-                                                >
-                                                    ★
-                                                </span>
-                                            </button>
-                    
-                                        </div>
-                            </div>                     
+                                                            }`}
+                                                    >
+                                                        ★
+                                                    </span>
+                                                </button>
 
-                            {/* ETİKETLER */}
-                            {system.tags?.length > 0 && (
-                                <div className="flex flex-wrap gap-2 mb-5">
-                                    {system.tags.map((tag) => (
-                                        <span
-                                            key={tag.id}
-                                            className={`inline-flex items-center px-2.5 py-1 rounded-lg border text-[11px] font-semibold tracking-wide transition-all ${darkMode
-                                                    ? "bg-gray-800/70 border-gray-700 text-gray-300 hover:bg-gray-800 hover:border-gray-600"
-                                                    : "bg-gray-50 border-gray-200 text-gray-600 hover:bg-blue-50 hover:border-blue-200 hover:text-blue-700"
-                                                }`}
-                                        >
-                                            {tag.name}
-                                        </span>
-                                    ))}
-                                </div>
-                            )}
-                                </div>
-                                {/* URL'LER */}
-                                {viewMode === "list" ? (
-                                    <div className="flex flex-1 items-center gap-2 min-w-0">
-                                        {system.links
-                                            ?.filter(
-                                                (link) =>
-                                                    adminToken ||
-                                                    link.environment === "Production"
-                                            )
-                                            .map((link) => (
-                                                <div
-                                                    key={link.id}
-                                                    className={`flex items-center min-w-0 max-w-md rounded-lg border overflow-hidden ${darkMode
-                                                            ? "bg-gray-900 border-gray-700"
+                                                </div>
+                                            </div>
+
+                                        {/* ETİKETLER */}
+                                        {system.tags?.length > 0 && (
+                                            <div className="flex flex-wrap gap-2 mb-5">
+                                                {system.tags.map((tag) => (
+                                                    <span
+                                                        key={tag.id}
+                                                        className={`inline-flex items-center px-2.5 py-1 rounded-lg border text-[11px] font-semibold tracking-wide transition-all ${darkMode
+                                                            ? "bg-[#1b2940] border-[#30415e] text-[#c3cee0] hover:bg-[#1b2940] hover:border-gray-600"
+                                                            : "bg-gray-50 border-gray-200 text-gray-600 hover:bg-blue-50 hover:border-blue-200 hover:text-blue-700"
+                                                            }`}
+                                                    >
+                                                        {tag.name}
+                                                    </span>
+                                                ))}
+                                            </div>
+                                        )}
+                                    </div>
+                                    {/* URL'LER */}
+                                    {viewMode === "list" ? (
+                                        <div className="flex flex-1 items-center gap-2 min-w-0">
+                                            {system.links
+                                                ?.filter(
+                                                    (link) =>
+                                                        adminToken ||
+                                                        link.environment === "Production"
+                                                )
+                                                .map((link) => (
+                                                    <div
+                                                        key={link.id}
+                                                        className={`flex items-center min-w-0 max-w-md rounded-lg border overflow-hidden ${darkMode
+                                                            ? "bg-[#0d1728] border-[#2a3d59]"
                                                             : "bg-gray-50 border-gray-200"
-                                                        }`}
-                                                >
-                                                    {adminToken && (
-                                                        <span
-                                                            className={`px-2.5 py-2 text-xs font-semibold shrink-0 ${link.environment === "Development"
+                                                            }`}
+                                                    >
+                                                        {adminToken && (
+                                                            <span
+                                                                className={`px-2.5 py-2 text-xs font-semibold shrink-0 ${link.environment === "Development"
                                                                     ? darkMode
                                                                         ? "text-blue-300"
                                                                         : "text-blue-700"
@@ -2335,61 +3276,61 @@ function App() {
                                                                         : darkMode
                                                                             ? "text-green-300"
                                                                             : "text-green-700"
+                                                                    }`}
+                                                            >
+                                                                {link.environment}
+                                                            </span>
+                                                        )}
+
+                                                        <span
+                                                            className={`px-3 py-2 text-xs truncate min-w-0 ${darkMode ? "text-[#c3cee0]" : "text-gray-600"
                                                                 }`}
+                                                            title={link.url}
                                                         >
-                                                            {link.environment}
+                                                            {link.url}
                                                         </span>
-                                                    )}
 
-                                                    <span
-                                                        className={`px-3 py-2 text-xs truncate min-w-0 ${darkMode ? "text-gray-300" : "text-gray-600"
-                                                            }`}
-                                                        title={link.url}
-                                                    >
-                                                        {link.url}
-                                                    </span>
-
-                                                    <button
-                                                        type="button"
-                                                        onClick={(e) => {
-                                                            e.stopPropagation();
-                                                            copyLink(link.url);
-                                                        }}
-                                                        className={`px-2.5 py-2 border-l shrink-0 ${darkMode
-                                                                ? "border-gray-700 text-gray-400 hover:bg-gray-800 hover:text-white"
-                                                                : "border-gray-200 text-gray-500 hover:bg-gray-100"
-                                                            }`}
-                                                        title="Linki kopyala"
-                                                    >
-                                                        <svg
-                                                            xmlns="http://www.w3.org/2000/svg"
-                                                            viewBox="0 0 24 24"
-                                                            fill="none"
-                                                            stroke="currentColor"
-                                                            strokeWidth="2"
-                                                            className="w-4 h-4"
+                                                        <button
+                                                            type="button"
+                                                            onClick={(e) => {
+                                                                e.stopPropagation();
+                                                                copyLink(link.url);
+                                                            }}
+                                                            className={`px-2.5 py-2 border-l shrink-0 ${darkMode
+                                                                ? "border-[#30415e] text-[#91a3be] hover:bg-[#1b2940] hover:text-white"
+                                                                : "border-gray-200 text-[#667a99] hover:bg-gray-100"
+                                                                }`}
+                                                            title="Linki kopyala"
                                                         >
-                                                            <rect x="9" y="9" width="11" height="11" rx="2" />
-                                                            <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
-                                                        </svg>
-                                                    </button>
+                                                            <svg
+                                                                xmlns="http://www.w3.org/2000/svg"
+                                                                viewBox="0 0 24 24"
+                                                                fill="none"
+                                                                stroke="currentColor"
+                                                                strokeWidth="2"
+                                                                className="w-4 h-4"
+                                                            >
+                                                                <rect x="9" y="9" width="11" height="11" rx="2" />
+                                                                <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                                                            </svg>
+                                                        </button>
 
-                                                    <button
-                                                        type="button"
-                                                        onClick={(e) => {
-                                                            e.stopPropagation();
-                                                            openLink(link.url);
-                                                        }}
-                                                        className="px-3 py-2 bg-blue-600 text-white text-xs font-medium hover:bg-blue-700 shrink-0"
-                                                    >
-                                                        Aç
-                                                    </button>
-                                                </div>
-                                        ))}
-                                    </div>
-                                ) : (
+                                                        <button
+                                                            type="button"
+                                                            onClick={(e) => {
+                                                                e.stopPropagation();
+                                                                openLink(link.url);
+                                                            }}
+                                                            className="px-3 py-2 bg-blue-600 text-white text-xs font-medium hover:bg-blue-700 shrink-0"
+                                                        >
+                                                            Aç
+                                                        </button>
+                                                    </div>
+                                                ))}
+                                        </div>
+                                    ) : (
                                         <div
-                                            className={`space-y-3 flex-1 pt-4 border-t ${darkMode ? "border-gray-800" : "border-gray-100"
+                                            className={`space-y-3 flex-1 pt-4 border-t ${darkMode ? "border-[#25344d]" : "border-gray-100"
                                                 }`}
                                         >
                                             {system.links
@@ -2403,301 +3344,864 @@ function App() {
                                                         {adminToken && (
                                                             <span
                                                                 className={`inline-block px-2.5 py-1 rounded-full text-xs font-semibold mb-1 ${darkMode
-                                                                        ? link.environment === "Development"
-                                                                            ? "bg-blue-900/40 text-blue-200"
-                                                                            : link.environment === "Test"
-                                                                                ? "bg-amber-900/40 text-amber-200"
-                                                                                : "bg-green-900/40 text-green-200"
-                                                                        : link.environment === "Development"
-                                                                            ? "bg-blue-100 text-blue-700"
-                                                                            : link.environment === "Test"
-                                                                                ? "bg-amber-100 text-amber-700"
-                                                                                : "bg-green-100 text-green-700"
+                                                                    ? link.environment === "Development"
+                                                                        ? "bg-blue-900/40 text-blue-200"
+                                                                        : link.environment === "Test"
+                                                                            ? "bg-amber-900/40 text-amber-200"
+                                                                            : "bg-green-900/40 text-green-200"
+                                                                    : link.environment === "Development"
+                                                                        ? "bg-blue-100 text-blue-700"
+                                                                        : link.environment === "Test"
+                                                                            ? "bg-amber-100 text-amber-700"
+                                                                            : "bg-green-100 text-green-700"
                                                                     }`}
                                                             >
                                                                 {link.environment}
                                                             </span>
                                                         )}
 
-                                                <div
+                                                        <div
                                                             className={`group/url flex items-center border rounded-xl overflow-hidden
                                                                 transition-all duration-300
                                                                 ${darkMode
-                                                                    ? "bg-gray-950/50 border-gray-800 hover:border-blue-500/50 hover:bg-gray-950"
+                                                                    ? "bg-[#101a2c] border-[#283952] hover:border-blue-500/50 hover:bg-[#111d31]"
                                                                     : "bg-gray-50/70 border-gray-200 hover:bg-white hover:border-blue-300"
                                                                 }
                                                                 hover:shadow-lg hover:shadow-blue-500/5
                                                             `}
-                                                >
-                                                    <span
+                                                        >
+                                                            <span
                                                                 className={`flex-1 min-w-0 px-4 py-3 text-sm truncate font-medium
                                                                     transition-colors duration-200
                                                                     ${darkMode
-                                                                        ? "text-gray-300 group-hover/url:text-gray-100"
+                                                                        ? "text-[#c3cee0] group-hover/url:text-gray-100"
                                                                         : "text-gray-600 group-hover/url:text-gray-900"
                                                                     }
                                                                `}
-                                                    >
-                                                        {link.url}
-                                                    </span>
+                                                            >
+                                                                {link.url}
+                                                            </span>
 
-                                                    <button
-                                                        type="button"
-                                                        onClick={(e) => {
-                                                            e.stopPropagation();
-                                                            copyLink(link.url);
-                                                        }}
+                                                            <button
+                                                                type="button"
+                                                                onClick={(e) => {
+                                                                    e.stopPropagation();
+                                                                    copyLink(link.url);
+                                                                }}
                                                                 className={`h-11 px-3.5 flex items-center justify-center border-l transition-all ${darkMode
-                                                                ? "border-gray-700 text-gray-300 hover:bg-gray-800 hover:text-white"
-                                                                : "border-gray-200 text-gray-500 hover:bg-gray-100 hover:text-gray-900"
-                                                            }`}
-                                                        title="Linki kopyala"
-                                                    >
-                                                        <svg
-                                                            xmlns="http://www.w3.org/2000/svg"
-                                                            viewBox="0 0 24 24"
-                                                            fill="none"
-                                                            stroke="currentColor"
-                                                            strokeWidth="2"
-                                                            strokeLinecap="round"
-                                                            strokeLinejoin="round"
-                                                            className="w-4 h-4"
-                                                        >
-                                                            <rect x="9" y="9" width="13" height="13" rx="2" />
-                                                            <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
-                                                        </svg>
-                                                    </button>
+                                                                    ? "border-[#30415e] text-[#c3cee0] hover:bg-[#1b2940] hover:text-white"
+                                                                    : "border-gray-200 text-[#667a99] hover:bg-gray-100 hover:text-gray-900"
+                                                                    }`}
+                                                                title="Linki kopyala"
+                                                            >
+                                                                <svg
+                                                                    xmlns="http://www.w3.org/2000/svg"
+                                                                    viewBox="0 0 24 24"
+                                                                    fill="none"
+                                                                    stroke="currentColor"
+                                                                    strokeWidth="2"
+                                                                    strokeLinecap="round"
+                                                                    strokeLinejoin="round"
+                                                                    className="w-4 h-4"
+                                                                >
+                                                                    <rect x="9" y="9" width="13" height="13" rx="2" />
+                                                                    <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                                                                </svg>
+                                                            </button>
 
-                                                    <button
-                                                        type="button"
-                                                        onClick={(e) => {
-                                                            e.stopPropagation();
-                                                            openLink(link.url);
-                                                        }}
+                                                            <button
+                                                                type="button"
+                                                                onClick={(e) => {
+                                                                    e.stopPropagation();
+                                                                    openLink(link.url);
+                                                                }}
                                                                 className="h-11 px-5 bg-blue-600 text-white text-sm font-semibold
                                                                 hover:bg-blue-700 active:bg-blue-800 transition-all duration-200
                                                                 shrink-0 hover:px-6"
-                                                    >
-                                                        Aç
-                                                    </button>
-                                                </div>
-                                            </div>
-                                        ))}
-                                    </div>
-                                )}
+                                                            >
+                                                                Aç
+                                                            </button>
+                                                        </div>
+                                                    </div>
+                                                ))}
+                                        </div>
+                                    )}
 
-                            {/* ADMIN BUTONLARI */}
-                                {adminToken && (
-                                    <div
-                                        className={`flex gap-2 ${viewMode === "list"
-                                                ? `justify-end items-center pt-3 border-t ${darkMode ? "border-gray-800" : "border-gray-100"
+                                    {/* ADMIN BUTONLARI */}
+                                    {adminToken && (
+                                        <div
+                                            className={`flex gap-2 ${viewMode === "list"
+                                                ? `justify-end items-center pt-3 border-t ${darkMode ? "border-[#25344d]" : "border-gray-100"
                                                 }`
-                                                : `justify-end pt-4 border-t mt-auto ${darkMode ? "border-gray-800" : "border-gray-100"
+                                                : `justify-end pt-4 border-t mt-auto ${darkMode ? "border-[#25344d]" : "border-gray-100"
                                                 }`
-                                            }`}
-                                    >
-                                        <button
-                                            type="button"
-                                            onClick={(e) => {
-                                                e.stopPropagation();
-                                                editSystem(system);
-                                            }}
-                                            className={`h-9 px-3.5 flex items-center gap-2 rounded-lg border text-xs font-semibold transition-all duration-200 ${darkMode
-                                                    ? "bg-gray-800 border-gray-700 text-gray-300 hover:bg-amber-500/10 hover:border-amber-500/30 hover:text-amber-300"
+                                                }`}
+                                        >
+                                            <button
+                                                type="button"
+                                                onClick={(e) => {
+                                                    e.stopPropagation();
+                                                    editSystem(system);
+                                                }}
+                                                className={`h-9 px-3.5 flex items-center gap-2 rounded-lg border text-xs font-semibold transition-all duration-200 ${darkMode
+                                                    ? "bg-[#162238] border-[#30415e] text-[#c3cee0] hover:bg-amber-500/10 hover:border-amber-500/30 hover:text-amber-300"
                                                     : "bg-white border-gray-200 text-gray-600 hover:bg-amber-50 hover:border-amber-200 hover:text-amber-700"
-                                                }`}
-                                        >
-                                            <svg
-                                                xmlns="http://www.w3.org/2000/svg"
-                                                viewBox="0 0 24 24"
-                                                fill="none"
-                                                stroke="currentColor"
-                                                strokeWidth="2"
-                                                className="w-4 h-4"
+                                                    }`}
                                             >
-                                                <path d="M12 20h9" />
-                                                <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
-                                            </svg>
+                                                <svg
+                                                    xmlns="http://www.w3.org/2000/svg"
+                                                    viewBox="0 0 24 24"
+                                                    fill="none"
+                                                    stroke="currentColor"
+                                                    strokeWidth="2"
+                                                    className="w-4 h-4"
+                                                >
+                                                    <path d="M12 20h9" />
+                                                    <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
+                                                </svg>
 
-                                            Düzenle
-                                        </button>
+                                                Düzenle
+                                            </button>
 
-                                        <button
-                                            type="button"
-                                            onClick={(e) => {
-                                                e.stopPropagation();
-                                                deleteSystem(system.id);
-                                            }}
-                                            className={`h-9 px-3.5 flex items-center gap-2 rounded-lg border text-xs font-semibold transition-all duration-200 ${darkMode
-                                                    ? "bg-gray-800 border-gray-700 text-gray-300 hover:bg-red-500/10 hover:border-red-500/30 hover:text-red-300"
+                                            <button
+                                                type="button"
+                                                onClick={(e) => {
+                                                    e.stopPropagation();
+                                                    deleteSystem(system.id);
+                                                }}
+                                                className={`h-9 px-3.5 flex items-center gap-2 rounded-lg border text-xs font-semibold transition-all duration-200 ${darkMode
+                                                    ? "bg-[#162238] border-[#30415e] text-[#c3cee0] hover:bg-red-500/10 hover:border-red-500/30 hover:text-red-300"
                                                     : "bg-white border-gray-200 text-gray-600 hover:bg-red-50 hover:border-red-200 hover:text-red-700"
-                                                }`}
-                                        >
-                                            <svg
-                                                xmlns="http://www.w3.org/2000/svg"
-                                                viewBox="0 0 24 24"
-                                                fill="none"
-                                                stroke="currentColor"
-                                                strokeWidth="2"
-                                                className="w-4 h-4"
+                                                    }`}
                                             >
-                                                <path d="M3 6h18" />
-                                                <path d="M8 6V4h8v2" />
-                                                <path d="M19 6l-1 14H6L5 6" />
-                                                <path d="M10 11v5" />
-                                                <path d="M14 11v5" />
-                                            </svg>
+                                                <svg
+                                                    xmlns="http://www.w3.org/2000/svg"
+                                                    viewBox="0 0 24 24"
+                                                    fill="none"
+                                                    stroke="currentColor"
+                                                    strokeWidth="2"
+                                                    className="w-4 h-4"
+                                                >
+                                                    <path d="M3 6h18" />
+                                                    <path d="M8 6V4h8v2" />
+                                                    <path d="M19 6l-1 14H6L5 6" />
+                                                    <path d="M10 11v5" />
+                                                    <path d="M14 11v5" />
+                                                </svg>
 
-                                            Sil
-                                        </button>
+                                                Sil
+                                            </button>
+                                        </div>
+                                    )}
                                 </div>
-                            )}
+                            ))}
                         </div>
-                        ))}
-                </div>
-            )}
-            
-            {adminToken && !showForm && (
-                <button
-                    onClick={() => setShowForm(true)}
-                    className="fixed bottom-6 right-6 bg-blue-600 text-white px-6 py-3 rounded-full shadow-lg"
-                >
-                    + Yeni Sistem
-                </button>
-            )}
-            {showEditForm && editingSystem && (
-                <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-[90] p-4">
-                    <div
+                    )}
+
+                    {adminToken && !showForm && (
+                        <button
+                            onClick={() => setShowForm(true)}
+                            className="fixed bottom-4 right-4 z-30 h-12 px-5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-sm font-semibold border border-blue-500/50 shadow-[0_10px_28px_rgba(37,99,235,0.28)] transition-all duration-200 hover:-translate-y-px focus:outline-none focus:ring-4 focus:ring-blue-500/20 sm:bottom-7 sm:right-7"
+                        >
+                            + Yeni Sistem
+                        </button>
+                    )}
+                    {showEditForm && editingSystem && (
+                        <div className="fixed inset-0 bg-[#020617]/65 backdrop-blur-sm flex items-center justify-center z-[90] p-4">
+                            <div
                                 className={`w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-3xl border shadow-2xl ${darkMode
-                                        ? "bg-gray-900 text-white border-gray-800"
-                                        : "bg-white text-gray-900 border-gray-200"
+                                    ? "bg-[#111c2f] text-[#e7edf6] border-[#263650]"
+                                    : "bg-white text-gray-900 border-gray-200"
                                     }`}
                             >
                                 <div className="h-1.5 w-full bg-gradient-to-r from-blue-600 via-blue-500 to-cyan-400" />
 
                                 <div className="p-7">
 
-                        <div className="flex justify-between items-center mb-5">
-                            <h2 className="text-2xl font-bold">
-                                Sistemi Düzenle
-                            </h2>
+                                    <div className="flex items-start justify-between gap-4 mb-6">
+                                        <div>
+                                            <h2 className="text-2xl font-bold tracking-tight">
+                                                Sistemi Düzenle
+                                            </h2>
 
-                            <button
-                                type="button"
-                                onClick={() => setShowEditForm(false)}
-                                className="text-2xl text-gray-500 hover:text-black"
-                            >
-                                ×
-                            </button>
-                        </div>
+                                            <p
+                                                className={`text-sm mt-1 ${darkMode ? "text-[#91a3be]" : "text-[#667a99]"
+                                                    }`}
+                                            >
+                                                Sistem bilgilerini, etiketlerini ve ortam bağlantılarını güncelleyin.
+                                            </p>
 
-                        <div className="grid gap-4">
-                            <input
-                                type="text"
-                                placeholder="Sistem adı"
-                                value={editName}
-                                onChange={(e) => setEditName(e.target.value)}
-                                className={`border rounded-xl px-4 py-3 outline-none focus:ring-2 focus:ring-blue-500 ${darkMode
-                                        ? "bg-gray-900 text-white border-gray-700 placeholder-gray-400"
-                                        : "bg-white text-gray-900 border-gray-300"
-                                    }`}
-                            />
+                                            <p className="text-xs text-red-500 mt-2">
+                                                * ile işaretlenen alanlar zorunludur.
+                                            </p>
+                                        </div>
 
-                            <textarea
-                                placeholder="Açıklama"
-                                value={editDescription}
-                                onChange={(e) => setEditDescription(e.target.value)}
-                                rows="3"
-                                className={`border rounded-xl px-4 py-3 outline-none focus:ring-2 focus:ring-blue-500 ${darkMode
-                                        ? "bg-gray-900 text-white border-gray-700 placeholder-gray-400"
-                                        : "bg-white text-gray-900 border-gray-300"
-                                    }`}
-                            />
+                                        <button
+                                            type="button"
+                                            onClick={() => setShowEditForm(false)}
+                                            className={`w-10 h-10 flex items-center justify-center rounded-xl text-xl transition-all ${darkMode
+                                                ? "text-[#667a99] hover:text-white hover:bg-[#1b2940]"
+                                                : "text-[#91a3be] hover:text-gray-900 hover:bg-gray-100"
+                                                }`}
+                                        >
+                                            ×
+                                        </button>
+                                    </div>
 
-                            <select
-                                value={editDepartmentId}
-                                onChange={(e) => setEditDepartmentId(e.target.value)}
-                                className={`border rounded-xl px-4 py-3 ${darkMode
-                                        ? "bg-gray-900 text-white border-gray-700"
-                                        : "bg-white text-gray-900 border-gray-300"
-                                    }`}
-                            >
-                                <option value="">Departman seç</option>
+                                    {/* Genel Bilgiler */}
+                                    <div
+                                        className={`rounded-2xl border p-5 ${darkMode
+                                            ? "bg-[#152238] border-[#263650]"
+                                            : "bg-gray-50/70 border-gray-200"
+                                            }`}
+                                    >
+                                        <div className="flex items-center gap-2 mb-4">
+                                            <div className="w-8 h-8 rounded-lg bg-blue-500/10 text-blue-500 flex items-center justify-center">
+                                                <svg
+                                                    xmlns="http://www.w3.org/2000/svg"
+                                                    viewBox="0 0 24 24"
+                                                    fill="none"
+                                                    stroke="currentColor"
+                                                    strokeWidth="2"
+                                                    className="w-4 h-4"
+                                                >
+                                                    <path d="M4 4h16v16H4z" />
+                                                    <path d="M8 8h8" />
+                                                    <path d="M8 12h8" />
+                                                </svg>
+                                            </div>
 
-                                {uniqueDepartments.map((department) => (
-                                    <option key={department.id} value={department.id}>
-                                        {department.name}
-                                    </option>
-                                ))}
-                            </select>
+                                            <div>
+                                                <h3 className="text-sm font-bold">
+                                                    Genel Bilgiler
+                                                </h3>
 
-                            <input
-                                type="text"
-                                placeholder="Etiketler"
-                                value={editTag}
-                                onChange={(e) => setEditTag(e.target.value)}
-                                className={`border rounded-xl px-4 py-3 ${darkMode
-                                        ? "bg-gray-900 text-white border-gray-700 placeholder-gray-400"
-                                        : "bg-white text-gray-900 border-gray-300"
-                                    }`}
-                            />
+                                                <p
+                                                    className={`text-xs ${darkMode ? "text-[#667a99]" : "text-[#91a3be]"
+                                                        }`}
+                                                >
+                                                    Sistemin temel bilgilerini güncelleyin
+                                                </p>
+                                            </div>
+                                        </div>
 
-                            <input
-                                type="url"
-                                placeholder="Development URL"
-                                value={editDevUrl}
-                                onChange={(e) => setEditDevUrl(e.target.value)}
-                                className={`border rounded-xl px-4 py-3 ${darkMode
-                                        ? "bg-gray-900 text-white border-gray-700 placeholder-gray-400"
-                                        : "bg-white text-gray-900 border-gray-300"
-                                    }`}
-                            />
+                                        <div className="grid gap-4">
+                                            <div>
 
-                            <input
-                                type="url"
-                                placeholder="Test URL"
-                                value={editTestUrl}
-                                onChange={(e) => setEditTestUrl(e.target.value)}
-                                className={`border rounded-xl px-4 py-3 ${darkMode
-                                        ? "bg-gray-900 text-white border-gray-700 placeholder-gray-400"
-                                        : "bg-white text-gray-900 border-gray-300"
-                                    }`}
-                            />
+                                                <label
+                                                    className={`block text-xs font-semibold mb-2 ${darkMode ? "text-[#c3cee0]" : "text-gray-600"
+                                                        }`}
+                                                >
+                                                    Sistem Adı <span className="text-red-500">*</span>
+                                                </label>
 
-                            <input
-                                type="url"
-                                placeholder="Production URL"
-                                value={editProdUrl}
-                                onChange={(e) => setEditProdUrl(e.target.value)}
-                                className={`border rounded-xl px-4 py-3 ${darkMode
-                                        ? "bg-gray-900 text-white border-gray-700 placeholder-gray-400"
-                                        : "bg-white text-gray-900 border-gray-300"
-                                    }`}
-                            />
-                        </div>
+                                                <input
+                                                    type="text"
+                                                    placeholder="Sistem adı"
+                                                    value={editName}
+                                                    onChange={(e) => setEditName(e.target.value)}
+                                                    className={`w-full h-12 border rounded-xl px-4 text-sm outline-none transition-all focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 ${darkMode
+                                                        ? "bg-[#0d1728] text-[#e7edf6] border-[#2a3b56] placeholder-[#667a99]"
+                                                        : "bg-white text-gray-900 border-gray-300 placeholder-gray-400"
+                                                        }`}
+                                                />
+                                            </div>
 
-                        <div className="flex justify-end gap-3 mt-6">
-                            <button
-                                type="button"
-                                onClick={() => setShowEditForm(false)}
-                                className={`px-4 py-2 rounded-lg ${darkMode
-                                        ? "bg-gray-700 text-white hover:bg-gray-600"
-                                        : "bg-gray-200 text-gray-900 hover:bg-gray-300"
-                                    }`}
-                            >
-                                İptal
-                            </button>
+                                            <div>
+                                                <label
+                                                    className={`block text-xs font-semibold mb-2 ${darkMode ? "text-[#c3cee0]" : "text-gray-600"
+                                                        }`}
+                                                >
+                                                    Açıklama
+                                                </label>
 
-                            <button
-                                type="button"
-                                onClick={updateSystem}
-                                className="px-4 py-2 bg-blue-600 text-white rounded-lg"
-                            >
-                                Güncelle
-                            </button>
-                        </div>
+                                                <textarea
+                                                    placeholder="Açıklama"
+                                                    value={editDescription}
+                                                    onChange={(e) => setEditDescription(e.target.value)}
+                                                    rows="3"
+                                                    className={`w-full border rounded-xl px-4 py-3 text-sm outline-none transition-all resize-none focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 ${darkMode
+                                                        ? "bg-[#0d1728] text-[#e7edf6] border-[#2a3b56] placeholder-[#667a99]"
+                                                        : "bg-white text-gray-900 border-gray-300 placeholder-gray-400"
+                                                        }`}
+                                                />
+                                            </div>
+
+                                            <div>
+
+
+                                                <div className="flex items-center justify-between mb-2">
+                                                    <label
+                                                        className={`text-xs font-semibold ${darkMode ? "text-[#c3cee0]" : "text-gray-600"
+                                                            }`}
+                                                    >
+                                                        Departman <span className="text-red-500">*</span>
+                                                    </label>
+
+                                                    <div className="flex items-center gap-2">
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setShowDepartmentForm(true)}
+                                                            className={`h-8 px-3 rounded-lg border text-xs font-semibold transition-all ${darkMode
+                                                                ? "bg-[#152238] border-[#2c405e] text-blue-400 hover:bg-blue-500/10 hover:border-blue-500/30"
+                                                                : "bg-white border-gray-200 text-blue-600 hover:bg-blue-50"
+                                                                }`}
+                                                        >
+                                                            + Ekle
+                                                        </button>
+
+                                                        <button
+                                                            type="button"
+                                                            onClick={deleteEditDepartment}
+                                                            className={`h-8 px-3 rounded-lg border text-xs font-semibold transition-all ${darkMode
+                                                                ? "bg-[#152238] border-[#2c405e] text-red-400 hover:bg-red-500/10 hover:border-red-500/30"
+                                                                : "bg-white border-gray-200 text-red-600 hover:bg-red-50"
+                                                                }`}
+                                                        >
+                                                            Sil
+                                                        </button>
+                                                    </div>
+                                                </div>
+
+                                                <select
+                                                    value={editDepartmentId}
+                                                    onChange={(e) => setEditDepartmentId(e.target.value)}
+                                                    className={`w-full h-12 border rounded-xl px-4 text-sm outline-none transition-all focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 ${darkMode
+                                                        ? "bg-[#0d1728] text-[#e7edf6] border-[#2a3b56]"
+                                                        : "bg-white text-gray-900 border-gray-300"
+                                                        }`}
+                                                >
+                                                    <option value="">Departman seç</option>
+
+                                                    {uniqueDepartments.map((department) => (
+                                                        <option key={department.id} value={department.id}>
+                                                            {department.name}
+                                                        </option>
+                                                    ))}
+                                                </select>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    {/* Etiketler */}
+                                    <div
+                                        className={`rounded-2xl border p-5 mt-4 ${darkMode
+                                            ? "bg-[#152238] border-[#263650]"
+                                            : "bg-gray-50/70 border-gray-200"
+                                            }`}
+                                    >
+                                        <div className="flex items-center gap-2 mb-4">
+                                            <div className="w-8 h-8 rounded-lg bg-purple-500/10 text-purple-500 flex items-center justify-center">
+                                                <svg
+                                                    xmlns="http://www.w3.org/2000/svg"
+                                                    viewBox="0 0 24 24"
+                                                    fill="none"
+                                                    stroke="currentColor"
+                                                    strokeWidth="2"
+                                                    className="w-4 h-4"
+                                                >
+                                                    <path d="M20 12l-8 8-9-9V4h7z" />
+                                                    <circle cx="7.5" cy="8.5" r="1.5" />
+                                                </svg>
+                                            </div>
+
+                                            <div>
+                                                <h3 className="text-sm font-bold">
+                                                    Etiketler
+                                                </h3>
+
+                                                <p
+                                                    className={`text-xs ${darkMode ? "text-[#667a99]" : "text-[#91a3be]"
+                                                        }`}
+                                                >
+                                                    Sistemi tanımlayan etiketleri güncelleyin
+                                                </p>
+                                            </div>
+                                        </div>
+
+                                        <input
+                                            type="text"
+                                            placeholder="Örn: API, Rapor, Veritabanı"
+                                            value={editTag}
+                                            onChange={(e) => setEditTag(e.target.value)}
+                                            className={`w-full h-12 border rounded-xl px-4 text-sm outline-none transition-all focus:ring-4 focus:ring-purple-500/10 focus:border-purple-500 ${darkMode
+                                                ? "bg-[#0d1728] text-[#e7edf6] border-[#2a3b56] placeholder-[#667a99]"
+                                                : "bg-white text-gray-900 border-gray-300 placeholder-gray-400"
+                                                }`}
+                                        />
+
+                                        <p
+                                            className={`text-xs mt-2 ${darkMode ? "text-[#667a99]" : "text-[#91a3be]"
+                                                }`}
+                                        >
+                                            Birden fazla etiketi virgülle ayırabilirsiniz.
+                                        </p>
+                                    </div>
+
+                                    {/* Ortam Bağlantıları */}
+                                    <div
+                                        className={`rounded-2xl border p-5 mt-4 ${darkMode
+                                            ? "bg-[#152238] border-[#263650]"
+                                            : "bg-gray-50/70 border-gray-200"
+                                            }`}
+                                    >
+                                        <div className="flex items-center gap-2 mb-4">
+                                            <div className="w-8 h-8 rounded-lg bg-blue-500/10 text-blue-500 flex items-center justify-center">
+                                                <svg
+                                                    xmlns="http://www.w3.org/2000/svg"
+                                                    viewBox="0 0 24 24"
+                                                    fill="none"
+                                                    stroke="currentColor"
+                                                    strokeWidth="2"
+                                                    className="w-4 h-4"
+                                                >
+                                                    <path d="M10 13a5 5 0 0 0 7.07 0l2-2a5 5 0 0 0-7.07-7.07l-1.15 1.15" />
+                                                    <path d="M14 11a5 5 0 0 0-7.07 0l-2 2A5 5 0 0 0 12 20.07l1.15-1.15" />
+                                                </svg>
+                                            </div>
+
+                                            <div>
+                                                <h3 className="text-sm font-bold">
+                                                    Ortam Bağlantıları
+                                                </h3>
+
+                                                <p
+                                                    className={`text-xs ${darkMode ? "text-[#667a99]" : "text-[#91a3be]"
+                                                        }`}
+                                                >
+                                                    Geliştirme, test ve canlı ortam adreslerini güncelleyin
+                                                </p>
+                                            </div>
+                                        </div>
+
+                                        <div className="grid gap-4">
+
+                                            {/* DEVELOPMENT */}
+                                            <div>
+                                                <div className="flex items-center gap-2 mb-2">
+                                                    <span className="w-2 h-2 rounded-full bg-blue-500" />
+
+                                                    <label
+                                                        className={`text-xs font-semibold ${darkMode ? "text-[#c3cee0]" : "text-gray-600"
+                                                            }`}
+                                                    >
+                                                        Development
+                                                    </label>
+                                                </div>
+
+                                                <input
+                                                    type="url"
+                                                    placeholder="https://dev.example.com"
+                                                    value={editDevUrl}
+                                                    onChange={(e) => setEditDevUrl(e.target.value)}
+                                                    className={`w-full h-12 border rounded-xl px-4 text-sm outline-none transition-all focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 ${darkMode
+                                                        ? "bg-[#0d1728] text-[#e7edf6] border-[#2a3b56] placeholder-[#667a99]"
+                                                        : "bg-white text-gray-900 border-gray-300 placeholder-gray-400"
+                                                        }`}
+                                                />
+                                            </div>
+
+                                            {/* TEST */}
+                                            <div>
+                                                <div className="flex items-center gap-2 mb-2">
+                                                    <span className="w-2 h-2 rounded-full bg-amber-500" />
+
+                                                    <label
+                                                        className={`text-xs font-semibold ${darkMode ? "text-[#c3cee0]" : "text-gray-600"
+                                                            }`}
+                                                    >
+                                                        Test
+                                                    </label>
+                                                </div>
+
+                                                <input
+                                                    type="url"
+                                                    placeholder="https://test.example.com"
+                                                    value={editTestUrl}
+                                                    onChange={(e) => setEditTestUrl(e.target.value)}
+                                                    className={`w-full h-12 border rounded-xl px-4 text-sm outline-none transition-all focus:ring-4 focus:ring-amber-500/10 focus:border-amber-500 ${darkMode
+                                                        ? "bg-[#0d1728] text-[#e7edf6] border-[#2a3b56] placeholder-[#667a99]"
+                                                        : "bg-white text-gray-900 border-gray-300 placeholder-gray-400"
+                                                        }`}
+                                                />
+                                            </div>
+
+                                            {/* PRODUCTION */}
+                                            <div>
+                                                <div className="flex items-center gap-2 mb-2">
+                                                    <span className="w-2 h-2 rounded-full bg-emerald-500" />
+
+                                                    <label
+                                                        className={`text-xs font-semibold ${darkMode ? "text-[#c3cee0]" : "text-gray-600"
+                                                            }`}
+                                                    >
+                                                        Production <span className="text-red-500">*</span>
+                                                    </label>
+                                                </div>
+
+                                                <input
+                                                    type="url"
+                                                    required
+                                                    placeholder="https://example.com"
+                                                    value={editProdUrl}
+                                                    onChange={(e) => setEditProdUrl(e.target.value)}
+                                                    className={`w-full h-12 border rounded-xl px-4 text-sm outline-none transition-all focus:ring-4 focus:ring-emerald-500/10 focus:border-emerald-500 ${darkMode
+                                                        ? "bg-[#0d1728] text-[#e7edf6] border-[#2a3b56] placeholder-[#667a99]"
+                                                        : "bg-white text-gray-900 border-gray-300 placeholder-gray-400"
+                                                        }`}
+                                                />
+                                            </div>
+
+                                        </div>
+                                    </div>
+
+                                    {/* Kart Rengi */}
+                                    <div
+                                        className={`rounded-2xl border p-5 mt-4 ${darkMode
+                                            ? "bg-[#152238] border-[#263650]"
+                                            : "bg-gray-50/70 border-gray-200"
+                                            }`}
+                                    >
+                                        <div className="flex items-center justify-between gap-4 mb-4">
+                                            <div className="flex items-center gap-2">
+                                                <div className="w-8 h-8 rounded-lg bg-pink-500/10 text-pink-500 flex items-center justify-center">
+                                                    <svg
+                                                        xmlns="http://www.w3.org/2000/svg"
+                                                        viewBox="0 0 24 24"
+                                                        fill="none"
+                                                        stroke="currentColor"
+                                                        strokeWidth="2"
+                                                        className="w-4 h-4"
+                                                    >
+                                                        <circle cx="13.5" cy="6.5" r=".5" fill="currentColor" />
+                                                        <circle cx="17.5" cy="10.5" r=".5" fill="currentColor" />
+                                                        <circle cx="8.5" cy="7.5" r=".5" fill="currentColor" />
+                                                        <circle cx="6.5" cy="12.5" r=".5" fill="currentColor" />
+                                                        <path d="M12 2a10 10 0 1 0 0 20h1.5a2.5 2.5 0 0 0 0-5H12a2 2 0 0 1 0-4h2a8 8 0 0 0 0-16Z" />
+                                                    </svg>
+                                                </div>
+
+                                                <div>
+                                                    <h3 className="text-sm font-bold">
+                                                        Kart Rengi
+                                                    </h3>
+
+                                                    <p
+                                                        className={`text-xs ${darkMode ? "text-[#667a99]" : "text-[#91a3be]"
+                                                            }`}
+                                                    >
+                                                        Sistemin vurgu rengini güncelleyin
+                                                    </p>
+                                                </div>
+                                            </div>
+
+                                            <div
+                                                className={`flex items-center gap-2 px-3 py-2 rounded-xl border ${darkMode
+                                                    ? "bg-[#162238] border-[#30415e] text-[#c3cee0]"
+                                                    : "bg-white border-gray-200 text-gray-600"
+                                                    }`}
+                                            >
+                                                <span
+                                                    className="w-3 h-3 rounded-full"
+                                                    style={{
+                                                        backgroundColor:
+                                                            editColor === "Blue"
+                                                                ? "#3b82f6"
+                                                                : editColor === "Green"
+                                                                    ? "#22c55e"
+                                                                    : editColor === "Purple"
+                                                                        ? "#a855f7"
+                                                                        : editColor === "Red"
+                                                                            ? "#ef4444"
+                                                                            : editColor === "Orange"
+                                                                                ? "#f97316"
+                                                                                : editColor === "Pink"
+                                                                                    ? "#ec4899"
+                                                                                    : editColor === "Cyan"
+                                                                                        ? "#06b6d4"
+                                                                                        : editColor === "Indigo"
+                                                                                            ? "#6366f1"
+                                                                                            : editColor === "Teal"
+                                                                                                ? "#14b8a6"
+                                                                                                : "#64748b",
+                                                    }}
+                                                />
+
+                                                <span className="text-xs font-semibold">
+    {editColor.startsWith("#") && editColor !== "#64748b"
+        ? "Özel Renk"
+        : editColor === "Blue"
+            ? "Mavi"
+            : editColor === "Green"
+                ? "Yeşil"
+                : editColor === "Purple"
+                    ? "Mor"
+                    : editColor === "Red"
+                        ? "Kırmızı"
+                        : editColor === "Orange"
+                            ? "Turuncu"
+                            : "Gri"}
+</span>
+                                            </div>
+                                        </div>
+
+                                        <div className="flex flex-wrap gap-3">
+                                                                                            {[
+                                                    ["Blue", "bg-blue-500", "ring-blue-500/20"],
+                                                    ["Green", "bg-green-500", "ring-green-500/20"],
+                                                    ["Purple", "bg-purple-500", "ring-purple-500/20"],
+                                                    ["Red", "bg-red-500", "ring-red-500/20"],
+                                                    ["Orange", "bg-orange-500", "ring-orange-500/20"],
+                                                    ["#64748b", "bg-slate-500", "ring-slate-500/20"],
+                                                ].map(([value, bg, ring]) => (
+                                                <button
+                                                    key={value}
+                                                    type="button"
+                                                    onClick={() => setEditColor(value)}
+                                                    className={`relative w-11 h-11 rounded-xl ${bg} transition-all duration-200 hover:scale-105 ${editColor === value
+                                                        ? `ring-4 ${ring} scale-105`
+                                                        : "opacity-70 hover:opacity-100"
+                                                        }`}
+                                                >
+                                                    {editColor === value && (
+                                                        <span className="absolute inset-0 flex items-center justify-center text-white font-bold">
+                                                            ✓
+                                                        </span>
+                                                    )}
+                                                </button>
+                                            ))}
+                                            <button
+    type="button"
+    title="Özel renk seç"
+    aria-label="Sistem için özel renk seç"
+    onClick={() => openColorPicker("edit", editColor)}
+    className={`relative w-11 h-11 rounded-xl cursor-pointer transition-all duration-200 hover:scale-105 overflow-hidden border border-gray-300 ${
+        editColor.startsWith("#") && editColor !== "#64748b"
+            ? "ring-4 ring-blue-500/30 scale-105"
+            : "opacity-80 hover:opacity-100"
+    }`}
+    style={{
+        background:
+            "conic-gradient(red, yellow, lime, cyan, blue, magenta, red)",
+    }}
+>
+    <span className="absolute inset-0 flex items-center justify-center">
+        <span className="w-5 h-5 rounded-full bg-white text-gray-700 flex items-center justify-center text-sm font-bold shadow">
+            {editColor.startsWith("#") && editColor !== "#64748b" ? "✓" : "+"}
+        </span>
+    </span>
+</button>
+                                            
+                                        </div>
+                                    </div>
+
+                                    <div
+                                        className={`flex items-center justify-end gap-3 mt-6 pt-5 border-t ${darkMode ? "border-[#25344d]" : "border-gray-200"
+                                            }`}
+                                    >
+                                        <button
+                                            type="button"
+                                            onClick={() => setShowEditForm(false)}
+                                            className={`h-11 px-5 rounded-xl border text-sm font-semibold transition-all ${darkMode
+                                                ? "bg-[#162238] border-[#30415e] text-[#c3cee0] hover:bg-[#1b2940]"
+                                                : "bg-white border-gray-200 text-gray-700 hover:bg-gray-50"
+                                                }`}
+                                        >
+                                            İptal
+                                        </button>
+
+                                        <button
+    type="button"
+    onClick={updateSystem}
+    disabled={updatingSystem}
+    className={`h-11 px-6 rounded-xl text-white text-sm font-semibold transition-all
+        ${
+            updatingSystem
+                ? "bg-blue-500/70 cursor-not-allowed"
+                : "bg-blue-600 hover:bg-blue-500 active:scale-[0.98]"
+        }
+    `}
+>
+    {updatingSystem ? (
+        <span className="flex items-center gap-2">
+            <span className="w-4 h-4 rounded-full border-2 border-white/30 border-t-white animate-spin" />
+            Güncelleniyor...
+        </span>
+    ) : (
+        "Güncelle"
+    )}
+</button>
+                                    </div>
+                                </div>
                             </div>
-                    </div>
+                        </div>
+                    )}
+                    {showColorPicker && (
+                        <div
+                            className="fixed inset-0 z-[150] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4"
+                            onMouseDown={(event) => {
+                                if (event.target === event.currentTarget) {
+                                    setShowColorPicker(false);
+                                }
+                            }}
+                        >
+                            <div
+                                role="dialog"
+                                aria-modal="true"
+                                aria-labelledby="color-picker-title"
+                                className={`w-full max-w-md rounded-3xl border shadow-2xl overflow-hidden ${darkMode
+                                    ? "bg-[#111c2f] border-[#263650] text-[#e7edf6]"
+                                    : "bg-white border-gray-200 text-gray-900"
+                                    }`}
+                            >
+                                <div
+                                    className="h-2"
+                                    style={{ backgroundColor: tempColor }}
+                                />
+
+                                <div className="p-6">
+                                    <div className="flex items-start justify-between gap-4 mb-5">
+                                        <div>
+                                            <h2 id="color-picker-title" className="text-xl font-bold">
+                                                Özel Renk Seç
+                                            </h2>
+                                            <p className={`text-sm mt-1 ${darkMode ? "text-[#8295b1]" : "text-gray-500"}`}>
+                                                Renk alanından seçim yapın veya geçerli bir HEX kodu girin.
+                                            </p>
+                                        </div>
+
+                                        <button
+                                            type="button"
+                                            aria-label="Renk seçiciyi kapat"
+                                            onClick={() => setShowColorPicker(false)}
+                                            className={`w-9 h-9 shrink-0 rounded-xl text-xl flex items-center justify-center transition-colors ${darkMode
+                                                ? "hover:bg-[#1b2940] text-[#8295b1]"
+                                                : "hover:bg-gray-100 text-gray-500"
+                                                }`}
+                                        >
+                                            ×
+                                        </button>
+                                    </div>
+
+                                    <div
+                                        className={`relative h-32 rounded-2xl border overflow-hidden ${darkMode ? "border-[#30415e]" : "border-gray-200"}`}
+                                        style={{ backgroundColor: tempColor }}
+                                    >
+                                        <div className="absolute inset-x-0 bottom-0 flex items-center justify-between gap-3 px-4 py-2.5 bg-black/30 backdrop-blur-sm text-white">
+                                            <span className="text-xs font-semibold">Renk önizlemesi</span>
+                                            <span className="text-xs font-mono font-bold tracking-wide">{tempColor.toUpperCase()}</span>
+                                        </div>
+                                    </div>
+
+                                    <div className="grid grid-cols-[72px_1fr] gap-4 mt-5 items-start">
+                                        <label className="block">
+                                            <span className={`block text-xs font-semibold mb-2 ${darkMode ? "text-[#8295b1]" : "text-gray-500"}`}>
+                                                Seçici
+                                            </span>
+                                            <input
+                                                type="color"
+                                                aria-label="Renk paletinden seçim yap"
+                                                value={tempColor}
+                                                onChange={(event) => {
+                                                    const value = event.target.value;
+                                                    setTempColor(value);
+                                                    setTempColorInput(value.toUpperCase());
+                                                }}
+                                                className={`w-[72px] h-12 p-1 cursor-pointer rounded-xl border ${darkMode
+                                                    ? "bg-[#0d1728] border-[#2a3b56]"
+                                                    : "bg-white border-gray-300"
+                                                    }`}
+                                            />
+                                        </label>
+
+                                        <label className="block min-w-0">
+                                            <span className={`block text-xs font-semibold mb-2 ${darkMode ? "text-[#8295b1]" : "text-gray-500"}`}>
+                                                HEX kodu
+                                            </span>
+                                            <input
+                                                type="text"
+                                                value={tempColorInput}
+                                                maxLength={7}
+                                                spellCheck="false"
+                                                aria-invalid={!isTempColorValid}
+                                                onChange={(event) => {
+                                                    let value = event.target.value.trim().toUpperCase();
+
+                                                    if (!value.startsWith("#")) value = `#${value}`;
+
+                                                    if (/^#[0-9A-F]{0,6}$/.test(value)) {
+                                                        setTempColorInput(value);
+                                                        if (/^#[0-9A-F]{6}$/.test(value)) {
+                                                            setTempColor(value.toLowerCase());
+                                                        }
+                                                    }
+                                                }}
+                                                className={`w-full h-12 px-4 rounded-xl border font-mono text-sm font-semibold outline-none transition-all focus:ring-4 ${!isTempColorValid
+                                                    ? "border-red-400 focus:border-red-500 focus:ring-red-500/10"
+                                                    : darkMode
+                                                        ? "bg-[#0d1728] border-[#2a3b56] text-[#e7edf6] focus:border-blue-500 focus:ring-blue-500/10"
+                                                        : "bg-white border-gray-300 text-gray-900 focus:border-blue-500 focus:ring-blue-500/10"
+                                                    }`}
+                                            />
+                                            <span className={`block min-h-5 mt-1.5 text-xs ${isTempColorValid
+                                                ? darkMode ? "text-[#667a99]" : "text-gray-400"
+                                                : "text-red-500"
+                                                }`}>
+                                                {isTempColorValid ? "Örnek: #3B82F6" : "6 haneli geçerli bir HEX kodu girin."}
+                                            </span>
+                                        </label>
+                                    </div>
+
+                                    <div className={`flex flex-col-reverse gap-3 mt-6 pt-5 border-t sm:flex-row sm:items-center ${darkMode ? "border-[#25344d]" : "border-gray-200"}`}>
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                setTempColor("#3b82f6");
+                                                setTempColorInput("#3B82F6");
+                                            }}
+                                            className={`h-11 px-4 rounded-xl border text-sm font-semibold transition-all sm:mr-auto ${darkMode
+                                                ? "bg-[#162238] border-[#30415e] text-[#c3cee0] hover:bg-[#1b2940]"
+                                                : "bg-white border-gray-200 text-gray-700 hover:bg-gray-50"
+                                                }`}
+                                        >
+                                            Maviye dön
+                                        </button>
+
+                                        <button
+                                            type="button"
+                                            onClick={() => setShowColorPicker(false)}
+                                            className={`h-11 px-5 rounded-xl border text-sm font-semibold transition-all ${darkMode
+                                                ? "bg-[#162238] border-[#30415e] text-[#c3cee0] hover:bg-[#1b2940]"
+                                                : "bg-white border-gray-200 text-gray-700 hover:bg-gray-50"
+                                                }`}
+                                        >
+                                            İptal
+                                        </button>
+
+                                        <button
+                                            type="button"
+                                            disabled={!isTempColorValid}
+                                            onClick={() => {
+                                                const selectedColor = tempColorInput.toLowerCase();
+
+                                                if (colorPickerTarget === "new") {
+                                                    setNewColor(selectedColor);
+                                                } else {
+                                                    setEditColor(selectedColor);
+                                                }
+
+                                                setShowColorPicker(false);
+                                            }}
+                                            className={`h-11 px-6 rounded-xl text-white text-sm font-semibold transition-all ${isTempColorValid
+                                                ? "bg-blue-600 hover:bg-blue-500 active:scale-[0.98]"
+                                                : "bg-blue-400/60 cursor-not-allowed"
+                                                }`}
+                                        >
+                                            Rengi uygula
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
                         </div>
                     )}
                 </div>
