@@ -96,7 +96,6 @@ function App() {
 
     const [newName, setNewName] = useState("");
     const [newDescription, setNewDescription] = useState("");
-    const [newDepartmentId, setNewDepartmentId] = useState("");
     const [newDepartmentIds, setNewDepartmentIds] = useState([]);
 
     const [departmentSearch, setDepartmentSearch] = useState("");
@@ -388,7 +387,6 @@ function App() {
 
                 setNewName("");
                 setNewDescription("");
-                setNewDepartmentId("");
                 setNewDepartmentIds([]);
                 setNewTag("");
                 setDevUrl("");
@@ -610,6 +608,8 @@ function App() {
 
             if (!response.ok) {
                 const errorText = await response.text();
+                console.log("DEPARTMENT DELETE STATUS:", response.status);
+                console.log("DEPARTMENT DELETE RESPONSE:", errorText);
                 if (response.status === 401) {
     setAdminToken("");
     sessionStorage.removeItem("adminToken");
@@ -646,7 +646,6 @@ function App() {
 
             setNewName("");
             setNewDescription("");
-            setNewDepartmentId("");
             setNewDepartmentIds([]);
             setNewTag("");
             setDevUrl("");
@@ -914,14 +913,16 @@ function App() {
     };
 
     const deleteDepartment = async () => {
-        if (!newDepartmentId) {
+        if (newDepartmentIds.length !== 1) {
             showAlert(
-                "Önce silmek istediğin departmanı seçmelisin.",
+                "Silmek için yalnızca bir departman seçmelisin.",
                 "warning",
-                "Departman Seçilmedi"
+                "Departman Seçimi"
             );
             return;
         }
+
+        const departmentIdToDelete = newDepartmentIds[0];
 
         showConfirm(
             "Departmanı Sil",
@@ -929,7 +930,7 @@ function App() {
             async () => {
                 try {
                     const response = await fetch(
-                        `${API_BASE_URL}/departments/${newDepartmentId}`,
+                        `${API_BASE_URL}/departments/${departmentIdToDelete}`,
                         {
                             method: "DELETE",
                             headers: {
@@ -951,10 +952,10 @@ function App() {
                     setDepartments((prev) =>
                         prev.filter(
                             (department) =>
-                                department.id !== Number(newDepartmentId)
+                                department.id !== Number(departmentIdToDelete)
                         )
                     );
-                    setNewDepartmentId("");
+                    setNewDepartmentIds([]);
 
                     showAlert(
                         "Departman başarıyla silindi.",
@@ -2974,7 +2975,6 @@ function App() {
 
                                             setNewName("");
                                             setNewDescription("");
-                                             setNewDepartmentId("");
                                              setNewDepartmentIds([]);
                                             setNewTag("");
                                             setDevUrl("");
@@ -3691,7 +3691,6 @@ function App() {
 
                                             setNewName("");
                                             setNewDescription("");
-                                            setNewDepartmentId("");
                                             setNewDepartmentIds([]);
                                             setNewTag("");
                                             setDevUrl("");
@@ -4676,12 +4675,6 @@ function App() {
 
                                                 <div className="space-y-2">
                                                     <div className="flex items-center justify-between">
-                                                        <label
-                                                            className={`text-sm font-semibold ${darkMode ? "text-[#c3cee0]" : "text-gray-700"
-                                                                }`}
-                                                        >
-                                                            Departmanlar
-                                                        </label>
 
                                                         {editDepartmentIds.length > 0 && (
                                                             <button
