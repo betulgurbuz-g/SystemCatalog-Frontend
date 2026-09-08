@@ -102,6 +102,12 @@ function App() {
     const [showDepartmentOptions, setShowDepartmentOptions] = useState(false);
     const departmentDropdownRef = useRef(null);
 
+    const [newTagIds, setNewTagIds] = useState([]);
+    const [tagSearch, setTagSearch] = useState("");
+    const [showTagSelectOptions, setShowTagSelectOptions] = useState(false);
+    const tagDropdownRef = useRef(null);
+    const [newTagName, setNewTagName] = useState("");
+
     useEffect(() => {
         const handleClickOutside = (event) => {
             if (
@@ -109,6 +115,13 @@ function App() {
                 !departmentDropdownRef.current.contains(event.target)
             ) {
                 setShowDepartmentOptions(false);
+            }
+
+            if (
+                tagDropdownRef.current &&
+                !tagDropdownRef.current.contains(event.target)
+            ) {
+                setShowTagSelectOptions(false);
             }
         };
 
@@ -126,7 +139,6 @@ function App() {
     const [colorPickerTarget, setColorPickerTarget] = useState("new");
     const [viewMode, setViewMode] = useState("grid");
 
-    const [newTag, setNewTag] = useState("");
     const [devUrl, setDevUrl] = useState("");
     const [testUrl, setTestUrl] = useState("");
     const [prodUrl, setProdUrl] = useState("");
@@ -143,8 +155,6 @@ function App() {
         sessionStorage.getItem("adminToken") || ""
     );
 
-    const [showDepartmentForm, setShowDepartmentForm] = useState(false);
-
     const [newDepartmentName, setNewDepartmentName] = useState("");
 
     const [showEditForm, setShowEditForm] = useState(false);
@@ -152,10 +162,10 @@ function App() {
 
     const [editName, setEditName] = useState("");
     const [editDescription, setEditDescription] = useState("");
-    const [editDepartmentId, setEditDepartmentId] = useState("");
     const [editDepartmentIds, setEditDepartmentIds] = useState([]);
     const [editColor, setEditColor] = useState("Blue");
-    const [editTag, setEditTag] = useState("");
+    const [editTagIds, setEditTagIds] = useState([]);
+    
 
     const [editDevUrl, setEditDevUrl] = useState("");
     const [editTestUrl, setEditTestUrl] = useState("");
@@ -173,6 +183,8 @@ function App() {
     const [savingSystem, setSavingSystem] = useState(false);
     const [updatingSystem, setUpdatingSystem] = useState(false);
 
+    const [showDepartmentManager, setShowDepartmentManager] = useState(false);
+    const [departmentManagerSearch, setDepartmentManagerSearch] = useState("");
     const [showTagManager, setShowTagManager] = useState(false);
     const [tagManagerSearch, setTagManagerSearch] = useState("");
     const [showTagOptions, setShowTagOptions] = useState(false);
@@ -201,6 +213,29 @@ function App() {
                 (d) => d.name.toLowerCase() === department.name.toLowerCase()
             )
     );
+
+    const departmentUsageCounts = systems.reduce((counts, system) => {
+        system.departments?.forEach((department) => {
+            counts[department.id] = (counts[department.id] || 0) + 1;
+        });
+
+        return counts;
+    }, {});
+
+    const filteredManagerDepartments = uniqueDepartments
+        .filter((department) =>
+            department.name
+                .toLowerCase()
+                .includes(departmentManagerSearch.toLowerCase())
+        )
+        .sort((a, b) => {
+            const aUsed = (departmentUsageCounts[a.id] || 0) > 0;
+            const bUsed = (departmentUsageCounts[b.id] || 0) > 0;
+
+            if (aUsed !== bUsed) return aUsed ? 1 : -1;
+
+            return a.name.localeCompare(b.name, "tr");
+        });
 
     const uniqueTags = tags.filter(
         (tag, index, self) =>
@@ -375,11 +410,14 @@ function App() {
                 setShowTagManager(false);
             } else if (showTagOptions) {
                 setShowTagOptions(false);
+            } else if (showTagSelectOptions) {
+                setShowTagSelectOptions(false);
+            } else if (showDepartmentManager) {
+                setShowDepartmentManager(false);
+                setDepartmentManagerSearch("");
+                setNewDepartmentName("");
             } else if (showColorPicker) {
                 setShowColorPicker(false);
-            } else if (showDepartmentForm) {
-                setShowDepartmentForm(false);
-                setNewDepartmentName("");
             } else if (showEditForm) {
                 setShowEditForm(false);
             } else if (showForm) {
@@ -388,7 +426,7 @@ function App() {
                 setNewName("");
                 setNewDescription("");
                 setNewDepartmentIds([]);
-                setNewTag("");
+                setNewTagIds([]);
                 setDevUrl("");
                 setTestUrl("");
                 setProdUrl("");
@@ -409,9 +447,10 @@ function App() {
         appAlert.open,
         appConfirm.open,
         showTagManager,
+        showDepartmentManager,
         showTagOptions,
+        showTagSelectOptions,
         showColorPicker,
-        showDepartmentForm,
         showEditForm,
         showForm,
         selectedSystem,
@@ -564,11 +603,11 @@ function App() {
             description: newDescription,
             departmentIds: newDepartmentIds,
             color: newColor,
-            tags: newTag
-                .split(",")
-                .map((tag) => tag.trim())
-                .filter((tag) => tag !== "")
-                .map((tag) => ({ name: tag })),
+            tags: uniqueTags
+                .filter((tag) => newTagIds.includes(tag.id))
+                .map((tag) => ({
+                    name: tag.name,
+                })),
 
             links: [
                 ...(devUrl.trim()
@@ -647,7 +686,7 @@ function App() {
             setNewName("");
             setNewDescription("");
             setNewDepartmentIds([]);
-            setNewTag("");
+            setNewTagIds([]);
             setDevUrl("");
             setTestUrl("");
             setProdUrl("");
@@ -756,7 +795,6 @@ function App() {
 
         setEditName(system.name || "");
         setEditDescription(system.description || "");
-        setEditDepartmentId(system.departmentId?.toString() || "");
 
         setEditDepartmentIds(
             system.departments?.length > 0
@@ -768,9 +806,9 @@ function App() {
 
         setEditColor(system.color || "Blue");
 
-        setEditTag(
-    system.tags?.map((tag) => tag.name).join(", ") || ""
-);
+        setEditTagIds(
+            system.tags?.map((tag) => tag.id) || []
+        );
 
         const dev = system.links?.find(
             (link) => link.environment === "Development"
@@ -857,11 +895,13 @@ function App() {
 
 
     const addDepartment = async () => {
-        if (!newDepartmentName.trim()) {
+        const name = newDepartmentName.trim();
+
+        if (!name) {
             showAlert(
-                "Departman adı alanını doldurmalısın.",
+                "Departman adı boş bırakılamaz.",
                 "warning",
-                "Eksik Bilgi"
+                "Departman Adı Gerekli"
             );
             return;
         }
@@ -874,36 +914,73 @@ function App() {
                     Authorization: `Bearer ${adminToken}`,
                 },
                 body: JSON.stringify({
-                    name: newDepartmentName.trim(),
+                    name: name,
                 }),
             });
 
             if (!response.ok) {
                 const errorText = await response.text();
+
+                console.error(
+                    "Departman ekleme hatası:",
+                    response.status,
+                    errorText
+                );
+
+                if (response.status === 401) {
+                    setAdminToken("");
+                    sessionStorage.removeItem("adminToken");
+
+                    showAlert(
+                        "Admin oturumunun süresi doldu. Lütfen tekrar giriş yap.",
+                        "warning",
+                        "Oturum Süresi Doldu"
+                    );
+
+                    return;
+                }
+
+                if (response.status === 409) {
+                    showAlert(
+                        "Bu departman zaten mevcut.",
+                        "warning",
+                        "Departman Mevcut"
+                    );
+
+                    return;
+                }
+
                 showAlert(
                     errorText || "Departman eklenemedi.",
                     "error",
                     "Ekleme Başarısız"
                 );
+
                 return;
             }
 
             const departmentsResponse = await fetch(
                 `${API_BASE_URL}/departments`
             );
-            const updatedDepartments = await departmentsResponse.json();
+
+            if (!departmentsResponse.ok) {
+                throw new Error("Departman listesi yenilenemedi.");
+            }
+
+            const updatedDepartments =
+                await departmentsResponse.json();
 
             setDepartments(updatedDepartments);
             setNewDepartmentName("");
-            setShowDepartmentForm(false);
 
             showAlert(
-                "Departman başarıyla eklendi.",
+                `"${name}" departmanı başarıyla eklendi.`,
                 "success",
                 "Departman Eklendi"
             );
         } catch (error) {
-            console.error(error);
+            console.error("Departman ekleme hatası:", error);
+
             showAlert(
                 "Departman eklenirken beklenmeyen bir hata oluştu.",
                 "error",
@@ -912,25 +989,25 @@ function App() {
         }
     };
 
-    const deleteDepartment = async () => {
-        if (newDepartmentIds.length !== 1) {
+    const deleteDepartment = async (department) => {
+        const usageCount = departmentUsageCounts[department.id] || 0;
+
+        if (usageCount > 0) {
             showAlert(
-                "Silmek için yalnızca bir departman seçmelisin.",
+                `"${department.name}" departmanı ${usageCount} sistemde kullanıldığı için silinemez.`,
                 "warning",
-                "Departman Seçimi"
+                "Departman Kullanımda"
             );
             return;
         }
 
-        const departmentIdToDelete = newDepartmentIds[0];
-
         showConfirm(
             "Departmanı Sil",
-            "Seçili departmanı silmek istediğine emin misin? Bu işlem geri alınamaz.",
+            `"${department.name}" departmanını silmek istediğine emin misin?`,
             async () => {
                 try {
                     const response = await fetch(
-                        `${API_BASE_URL}/departments/${departmentIdToDelete}`,
+                        `${API_BASE_URL}/departments/${department.id}`,
                         {
                             method: "DELETE",
                             headers: {
@@ -941,29 +1018,43 @@ function App() {
 
                     if (!response.ok) {
                         const errorText = await response.text();
+
+                        console.log("DEPARTMENT ADD STATUS:", response.status);
+                        console.log("DEPARTMENT ADD RESPONSE:", errorText);
+
                         showAlert(
-                            errorText || "Departman silinemedi.",
+                            `Hata ${response.status}: ${errorText || "Departman eklenemedi."}`,
                             "error",
-                            "Silme Başarısız"
+                            "Ekleme Başarısız"
                         );
+
                         return;
                     }
 
                     setDepartments((prev) =>
-                        prev.filter(
-                            (department) =>
-                                department.id !== Number(departmentIdToDelete)
-                        )
+                        prev.filter((item) => item.id !== department.id)
                     );
-                    setNewDepartmentIds([]);
+
+                    setSelectedDepartments((prev) =>
+                        prev.filter((id) => id !== department.id)
+                    );
+
+                    setNewDepartmentIds((prev) =>
+                        prev.filter((id) => id !== department.id)
+                    );
+
+                    setEditDepartmentIds((prev) =>
+                        prev.filter((id) => id !== department.id)
+                    );
 
                     showAlert(
-                        "Departman başarıyla silindi.",
+                        `"${department.name}" departmanı başarıyla silindi.`,
                         "success",
                         "Departman Silindi"
                     );
                 } catch (error) {
                     console.error(error);
+
                     showAlert(
                         "Departman silinirken beklenmeyen bir hata oluştu.",
                         "error",
@@ -972,6 +1063,71 @@ function App() {
                 }
             }
         );
+    };
+
+    const addTag = async () => {
+        const name = newTagName.trim();
+
+        if (!name) {
+            showAlert(
+                "Etiket adı boş bırakılamaz.",
+                "warning",
+                "Etiket Adı Gerekli"
+            );
+            return;
+        }
+
+        try {
+            const response = await fetch(`${API_BASE_URL}/tags`, {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    Authorization: `Bearer ${adminToken}`,
+                },
+                body: JSON.stringify({
+                    name: name,
+                }),
+            });
+
+            if (!response.ok) {
+                if (response.status === 409) {
+                    showAlert(
+                        "Bu etiket zaten mevcut.",
+                        "warning",
+                        "Etiket Mevcut"
+                    );
+                    return;
+                }
+
+                const errorText = await response.text();
+
+                showAlert(
+                    errorText || "Etiket eklenemedi.",
+                    "error",
+                    "Ekleme Başarısız"
+                );
+
+                return;
+            }
+
+            setNewTagName("");
+
+            await refreshTags();
+
+            showAlert(
+                `"${name}" etiketi başarıyla eklendi.`,
+                "success",
+                "Etiket Eklendi"
+            );
+        } catch (error) {
+            console.error(error);
+
+            showAlert(
+                "Etiket eklenirken beklenmeyen bir hata oluştu.",
+                "error",
+                "Ekleme Başarısız"
+            );
+        }
     };
 
     const deleteTag = async (tag) => {
@@ -1080,65 +1236,7 @@ function App() {
             }
         );
     };
-    const deleteEditDepartment = async () => {
-        if (editDepartmentIds.length === 0) {
-            showAlert(
-                "Devam etmek için en az bir departman seçmelisin.",
-                "warning",
-                "Departman Seçilmedi"
-            );
-            return;
-        }
-
-        showConfirm(
-            "Departmanı Sil",
-            "Seçili departmanı silmek istediğine emin misin? Bu işlem geri alınamaz.",
-            async () => {
-                try {
-                    const response = await fetch(
-                        `${API_BASE_URL}/departments/${editDepartmentId}`,
-                        {
-                            method: "DELETE",
-                            headers: {
-                                Authorization: `Bearer ${adminToken}`,
-                            },
-                        }
-                    );
-
-                    if (!response.ok) {
-                        const errorText = await response.text();
-                        showAlert(
-                            errorText || "Departman silinemedi.",
-                            "error",
-                            "Silme Başarısız"
-                        );
-                        return;
-                    }
-
-                    setDepartments((prev) =>
-                        prev.filter(
-                            (department) =>
-                                department.id !== Number(editDepartmentId)
-                        )
-                    );
-                    setEditDepartmentId("");
-
-                    showAlert(
-                        "Departman başarıyla silindi.",
-                        "success",
-                        "Departman Silindi"
-                    );
-                } catch (error) {
-                    console.error(error);
-                    showAlert(
-                        "Departman silinirken beklenmeyen bir hata oluştu.",
-                        "error",
-                        "Silme Başarısız"
-                    );
-                }
-            }
-        );
-    };
+    
 
     const updateSystem = async () => {
         if (!editingSystem) return;
@@ -1176,14 +1274,11 @@ function App() {
             description: editDescription,
             departmentIds: editDepartmentIds,
             color: editColor,
-            tags: [
-                ...new Set(
-                    editTag
-                        .split(",")
-                        .map((tag) => tag.trim())
-                        .filter((tag) => tag !== "")
-                ),
-            ].map((tag) => ({ name: tag })),
+            tags: uniqueTags
+                .filter((tag) => editTagIds.includes(tag.id))
+                .map((tag) => ({
+                    name: tag.name,
+                })),
             links: [
                 ...(editDevUrl.trim()
                     ? [{ environment: "Development", url: editDevUrl.trim() }]
@@ -1509,6 +1604,309 @@ function App() {
                     : "bg-[#f5f7fb] text-gray-900"
                 }`}
         >
+
+            {showDepartmentManager && (
+                <div
+                    className="fixed inset-0 z-[170] bg-slate-950/35 backdrop-blur-[2px]"
+                    onClick={() => {
+                        setShowDepartmentManager(false);
+                        setDepartmentManagerSearch("");
+                        setNewDepartmentName("");
+                    }}
+                >
+                    <div
+                        onClick={(e) => e.stopPropagation()}
+                        className={`absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2
+                w-[440px] max-w-[calc(100%-2rem)] max-h-[80vh]
+                flex flex-col rounded-2xl border shadow-2xl ${darkMode
+                                ? "bg-[#0f192b] border-[#263650] text-[#e7edf6]"
+                                : "bg-white border-slate-200 text-slate-900"
+                            }`}
+                    >
+                        {/* HEADER */}
+                        <div
+                            className={`px-5 py-5 border-b ${darkMode
+                                    ? "border-[#243651]"
+                                    : "border-slate-200"
+                                }`}
+                        >
+                            <div className="flex items-center justify-between gap-4">
+                                <div className="flex items-center gap-3">
+                                    <div
+                                        className={`w-10 h-10 rounded-xl flex items-center justify-center ${darkMode
+                                                ? "bg-blue-500/10 text-blue-300"
+                                                : "bg-blue-50 text-blue-600"
+                                            }`}
+                                    >
+                                        <svg
+                                            xmlns="http://www.w3.org/2000/svg"
+                                            viewBox="0 0 24 24"
+                                            fill="none"
+                                            stroke="currentColor"
+                                            strokeWidth="2"
+                                            className="w-5 h-5"
+                                        >
+                                            <path d="M3 21h18" />
+                                            <path d="M5 21V7l7-4 7 4v14" />
+                                            <path d="M9 21v-6h6v6" />
+                                        </svg>
+                                    </div>
+
+                                    <div>
+                                        <h2 className="text-base font-bold">
+                                            Departmanları Yönet
+                                        </h2>
+
+                                        <p
+                                            className={`text-xs mt-0.5 ${darkMode
+                                                    ? "text-slate-500"
+                                                    : "text-slate-400"
+                                                }`}
+                                        >
+                                            {uniqueDepartments.length} toplam departman
+                                        </p>
+                                    </div>
+                                </div>
+
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setShowDepartmentManager(false);
+                                        setDepartmentManagerSearch("");
+                                        setNewDepartmentName("");
+                                    }}
+                                    className={`w-9 h-9 rounded-lg flex items-center justify-center transition ${darkMode
+                                            ? "text-slate-400 hover:text-white hover:bg-slate-800"
+                                            : "text-slate-400 hover:text-slate-900 hover:bg-slate-100"
+                                        }`}
+                                >
+                                    ✕
+                                </button>
+                            </div>
+
+                            {/* ARAMA */}
+                            <div className="relative mt-5">
+                                <svg
+                                    xmlns="http://www.w3.org/2000/svg"
+                                    viewBox="0 0 24 24"
+                                    fill="none"
+                                    stroke="currentColor"
+                                    strokeWidth="2"
+                                    className={`absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 ${darkMode
+                                            ? "text-slate-500"
+                                            : "text-slate-400"
+                                        }`}
+                                >
+                                    <circle cx="11" cy="11" r="7" />
+                                    <path d="m20 20-3.5-3.5" />
+                                </svg>
+
+                                <input
+                                    type="text"
+                                    placeholder="Departman ara..."
+                                    value={departmentManagerSearch}
+                                    onChange={(e) =>
+                                        setDepartmentManagerSearch(e.target.value)
+                                    }
+                                    className={`w-full h-11 pl-10 pr-4 rounded-xl border text-sm outline-none transition-all focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 ${darkMode
+                                            ? "bg-[#0b1424] border-[#2a3b56] text-white placeholder-slate-600"
+                                            : "bg-slate-50 border-slate-200 text-slate-900 placeholder-slate-400 focus:bg-white"
+                                        }`}
+                                />
+                            </div>
+                        </div>
+
+                        {/* DEPARTMAN EKLE */}
+                        <div className="px-5 pt-4">
+                            <div className="flex gap-2">
+                                <input
+                                    type="text"
+                                    value={newDepartmentName}
+                                    onChange={(e) =>
+                                        setNewDepartmentName(e.target.value)
+                                    }
+                                    onKeyDown={(e) => {
+                                        if (e.key === "Enter") {
+                                            e.preventDefault();
+                                            addDepartment();
+                                        }
+                                    }}
+                                    placeholder="Yeni departman adı..."
+                                    className={`flex-1 h-11 px-4 rounded-xl border text-sm outline-none transition-all
+                            focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 ${darkMode
+                                            ? "bg-[#0b1424] border-[#2a3b56] text-white placeholder-slate-600"
+                                            : "bg-white border-slate-200 text-slate-900 placeholder-slate-400"
+                                        }`}
+                                />
+
+                                <button
+                                    type="button"
+                                    onClick={addDepartment}
+                                    className="h-11 px-4 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-sm font-semibold transition"
+                                >
+                                    + Ekle
+                                </button>
+                            </div>
+                        </div>
+
+                        {/* ÖZET */}
+                        <div className="grid grid-cols-2 gap-3 px-5 py-4">
+                            <div
+                                className={`rounded-xl border px-4 py-3 ${darkMode
+                                        ? "bg-[#121e32] border-[#243651]"
+                                        : "bg-slate-50 border-slate-200"
+                                    }`}
+                            >
+                                <p
+                                    className={`text-[11px] font-medium ${darkMode
+                                            ? "text-slate-500"
+                                            : "text-slate-400"
+                                        }`}
+                                >
+                                    Kullanılan
+                                </p>
+
+                                <p className="text-lg font-bold mt-0.5">
+                                    {
+                                        uniqueDepartments.filter(
+                                            (department) =>
+                                                (departmentUsageCounts[
+                                                    department.id
+                                                ] || 0) > 0
+                                        ).length
+                                    }
+                                </p>
+                            </div>
+
+                            <div
+                                className={`rounded-xl border px-4 py-3 ${darkMode
+                                        ? "bg-[#121e32] border-[#243651]"
+                                        : "bg-slate-50 border-slate-200"
+                                    }`}
+                            >
+                                <p
+                                    className={`text-[11px] font-medium ${darkMode
+                                            ? "text-slate-500"
+                                            : "text-slate-400"
+                                        }`}
+                                >
+                                    Kullanılmayan
+                                </p>
+
+                                <p className="text-lg font-bold mt-0.5">
+                                    {
+                                        uniqueDepartments.filter(
+                                            (department) =>
+                                                !(
+                                                    departmentUsageCounts[
+                                                    department.id
+                                                    ] > 0
+                                                )
+                                        ).length
+                                    }
+                                </p>
+                            </div>
+                        </div>
+
+                        {/* DEPARTMAN LİSTESİ */}
+                        <div className="flex-1 overflow-y-auto px-5 pb-5">
+                            {filteredManagerDepartments.length === 0 ? (
+                                <div
+                                    className={`py-14 text-center text-sm ${darkMode
+                                            ? "text-slate-500"
+                                            : "text-slate-400"
+                                        }`}
+                                >
+                                    {uniqueDepartments.length === 0
+                                        ? "Henüz departman bulunmuyor."
+                                        : "Aramayla eşleşen departman bulunamadı."}
+                                </div>
+                            ) : (
+                                <div className="space-y-1.5">
+                                    {filteredManagerDepartments.map(
+                                        (department) => {
+                                            const usageCount =
+                                                departmentUsageCounts[
+                                                department.id
+                                                ] || 0;
+
+                                            const isUsed = usageCount > 0;
+
+                                            return (
+                                                <div
+                                                    key={department.id}
+                                                    className={`group flex items-center justify-between gap-3 rounded-xl px-3.5 py-3 border transition ${darkMode
+                                                            ? "border-transparent hover:border-[#30415e] hover:bg-[#152238]"
+                                                            : "border-transparent hover:border-slate-200 hover:bg-slate-50"
+                                                        }`}
+                                                >
+                                                    <div className="flex items-center gap-3 min-w-0">
+                                                        <div
+                                                            className={`w-8 h-8 shrink-0 rounded-lg flex items-center justify-center text-xs font-bold ${isUsed
+                                                                    ? darkMode
+                                                                        ? "bg-blue-500/10 text-blue-300"
+                                                                        : "bg-blue-50 text-blue-600"
+                                                                    : darkMode
+                                                                        ? "bg-slate-800 text-slate-400"
+                                                                        : "bg-slate-100 text-slate-500"
+                                                                }`}
+                                                        >
+                                                            D
+                                                        </div>
+
+                                                        <div className="min-w-0">
+                                                            <p className="text-sm font-semibold truncate">
+                                                                {department.name}
+                                                            </p>
+
+                                                            <p
+                                                                className={`text-[11px] mt-0.5 ${darkMode
+                                                                        ? "text-slate-500"
+                                                                        : "text-slate-400"
+                                                                    }`}
+                                                            >
+                                                                {isUsed
+                                                                    ? `${usageCount} sistemde kullanılıyor`
+                                                                    : "Hiçbir sistemde kullanılmıyor"}
+                                                            </p>
+                                                        </div>
+                                                    </div>
+
+                                                    <button
+                                                        type="button"
+                                                        disabled={isUsed}
+                                                        onClick={() =>
+                                                            deleteDepartment(
+                                                                department
+                                                            )
+                                                        }
+                                                        title={
+                                                            isUsed
+                                                                ? "Kullanılan departman silinemez"
+                                                                : "Departmanı sil"
+                                                        }
+                                                        className={`shrink-0 h-8 px-3 rounded-lg border text-xs font-semibold transition ${isUsed
+                                                                ? darkMode
+                                                                    ? "border-slate-700 text-slate-600 cursor-not-allowed"
+                                                                    : "border-slate-200 text-slate-300 cursor-not-allowed"
+                                                                : darkMode
+                                                                    ? "border-red-500/20 text-red-400 hover:bg-red-500/10 hover:border-red-500/40"
+                                                                    : "border-red-200 text-red-600 hover:bg-red-50"
+                                                            }`}
+                                                    >
+                                                        Sil
+                                                    </button>
+                                                </div>
+                                            );
+                                        }
+                                    )}
+                                </div>
+                            )}
+                        </div>
+                    </div>
+                </div>
+            )}
+
             {showTagManager && (
                 <div
                     className="fixed inset-0 z-[170] bg-slate-950/35 backdrop-blur-[2px]"
@@ -1612,6 +2010,38 @@ function App() {
                                             : "bg-slate-50 border-slate-200 text-slate-900 placeholder-slate-400 focus:bg-white"
                                         }`}
                                 />
+                            </div>
+                        </div>
+
+                        {/* ETİKET EKLE */}
+                        <div className="px-5 pt-4">
+                            <div className="flex gap-2">
+                                <input
+                                    type="text"
+                                    value={newTagName}
+                                    onChange={(e) => setNewTagName(e.target.value)}
+                                    onKeyDown={(e) => {
+                                        if (e.key === "Enter") {
+                                            e.preventDefault();
+                                            addTag();
+                                        }
+                                    }}
+                                    placeholder="Yeni etiket adı..."
+                                    className={`flex-1 h-11 px-4 rounded-xl border text-sm outline-none transition-all
+                focus:ring-4 focus:ring-purple-500/10 focus:border-purple-500
+                ${darkMode
+                                            ? "bg-[#0b1424] border-[#2a3b56] text-white placeholder-slate-600"
+                                            : "bg-white border-slate-200 text-slate-900 placeholder-slate-400"
+                                        }`}
+                                />
+
+                                <button
+                                    type="button"
+                                    onClick={addTag}
+                                    className="h-11 px-4 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-sm font-semibold transition"
+                                >
+                                    + Ekle
+                                </button>
                             </div>
                         </div>
 
@@ -2256,6 +2686,48 @@ function App() {
 
                         {sidebarOpen && showDepartmentMenu && (
                             <div className="mt-1 ml-3 space-y-1">
+                                {adminToken && (
+                                    <button
+                                        type="button"
+                                        onClick={(e) => {
+                                            e.stopPropagation();
+                                            setShowDepartmentManager(true);
+                                        }}
+                                        className={`mb-2 w-full flex items-center justify-between gap-3 px-3 py-2 rounded-lg text-xs font-semibold transition-all ${darkMode
+                                                ? "text-blue-300 bg-transparent hover:bg-blue-500/10"
+                                                : "text-blue-700 bg-white hover:bg-blue-50"
+                                            }`}
+                                    >
+                                        <div className="flex items-center gap-2.5">
+                                            <svg
+                                                xmlns="http://www.w3.org/2000/svg"
+                                                viewBox="0 0 24 24"
+                                                fill="none"
+                                                stroke="currentColor"
+                                                strokeWidth="2"
+                                                className="w-4 h-4 shrink-0"
+                                            >
+                                                <path d="M3 21h18" />
+                                                <path d="M5 21V7l7-4 7 4v14" />
+                                                <path d="M9 21v-6h6v6" />
+                                            </svg>
+
+                                            <span>Departmanları yönet</span>
+                                        </div>
+
+                                        <svg
+                                            xmlns="http://www.w3.org/2000/svg"
+                                            viewBox="0 0 24 24"
+                                            fill="none"
+                                            stroke="currentColor"
+                                            strokeWidth="2"
+                                            className="w-3.5 h-3.5 opacity-50"
+                                        >
+                                            <path d="m9 18 6-6-6-6" />
+                                        </svg>
+                                    </button>
+                                )}
+
                                 {uniqueDepartments.map((department) => (
                                     <label
                                         key={department.id}
@@ -2887,58 +3359,7 @@ function App() {
                         )}
                     </section>
 
-                    {showDepartmentForm && (
-                        <div className="fixed inset-0 bg-[#020617]/65 backdrop-blur-sm flex items-center justify-center z-[100] p-4">
-                            <div
-                                className={`w-full max-w-md rounded-2xl shadow-xl p-6 ${darkMode
-                                    ? "bg-[#111c2f] text-[#e7edf6] border border-[#263650]"
-                                    : "bg-white text-gray-900 border border-gray-200"
-                                    }`}
-                            >
-                                <h2 className="text-2xl font-bold mb-5">
-                                    Departman Ekle
-                                </h2>
-
-                                <input
-                                    type="text"
-                                    placeholder="Departman adı"
-                                    value={newDepartmentName}
-                                    onChange={(e) => setNewDepartmentName(e.target.value)}
-                                    className={`w-full h-12 border rounded-xl px-4 text-sm outline-none transition-all focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 ${darkMode
-                                        ? "bg-[#0d1728] text-[#e7edf6] border-[#2a3b56] placeholder-[#667a99]"
-                                        : "bg-white text-gray-900 border-gray-300"
-                                        }`}
-                                />
-
-                                <div
-                                    className={`flex items-center justify-end gap-3 mt-6 pt-5 border-t ${darkMode ? "border-[#25344d]" : "border-gray-200"
-                                        }`}
-                                >
-                                    <button
-                                        type="button"
-                                        onClick={() => {
-                                            setShowDepartmentForm(false);
-                                            setNewDepartmentName("");
-                                        }}
-                                        className={`h-11 px-5 rounded-xl border text-sm font-semibold transition-all ${darkMode
-                                            ? "bg-[#162238] border-[#30415e] text-[#c3cee0] hover:bg-[#1b2940]"
-                                            : "bg-white border-gray-200 text-gray-700 hover:bg-gray-50"
-                                            }`}
-                                    >
-                                        İptal
-                                    </button>
-
-                                    <button
-                                        type="button"
-                                        onClick={addDepartment}
-                                        className="h-11 px-6 rounded-xl bg-blue-600 text-white text-sm font-semibold shadow-sm transition-all hover:bg-blue-700 hover:shadow-md active:scale-[0.98]"
-                                    >
-                                        Ekle
-                                    </button>
-                                </div>
-                            </div>
-                        </div>
-                    )}
+                    
 
 
                     {adminToken && showForm && (
@@ -2976,7 +3397,9 @@ function App() {
                                             setNewName("");
                                             setNewDescription("");
                                              setNewDepartmentIds([]);
-                                            setNewTag("");
+                                             setTagSearch("");
+                                             setShowTagSelectOptions(false);
+                                             setNewTagIds([]);
                                             setDevUrl("");
                                             setTestUrl("");
                                             setProdUrl("");
@@ -3066,29 +3489,7 @@ function App() {
                                                         Departman <span className="text-red-500">*</span>
                                                     </label>
 
-                                                    <div className="flex items-center gap-2">
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => setShowDepartmentForm(true)}
-                                                            className={`h-8 px-3 rounded-lg border text-xs font-semibold transition-all ${darkMode
-                                                                ? "bg-[#111c2f] border-[#263650] text-blue-400 hover:bg-blue-500/10 hover:border-blue-500/40"
-                                                                : "bg-white border-gray-200 text-blue-600 hover:bg-blue-50 hover:border-blue-200"
-                                                                }`}
-                                                        >
-                                                            + Ekle
-                                                        </button>
-
-                                                        <button
-                                                            type="button"
-                                                            onClick={deleteDepartment}
-                                                            className={`h-8 px-3 rounded-lg border text-xs font-semibold transition-all ${darkMode
-                                                                ? "bg-[#111c2f] border-[#263650] text-red-400 hover:bg-red-500/10 hover:border-red-500/40"
-                                                                : "bg-white border-gray-200 text-red-600 hover:bg-red-50 hover:border-red-200"
-                                                                }`}
-                                                        >
-                                                            Sil
-                                                        </button>
-                                                    </div>
+                                                    
                                                 </div>
 
                                                 <div className="space-y-2">
@@ -3356,23 +3757,234 @@ function App() {
                                             </div>
                                         </div>
 
-                                        <input
-                                            type="text"
-                                            placeholder="Örn: API, Rapor, Veritabanı"
-                                            value={newTag}
-                                            onChange={(e) => setNewTag(e.target.value)}
-                                            className={`w-full h-12 border rounded-xl px-4 text-sm outline-none transition-all focus:ring-4 focus:ring-purple-500/10 focus:border-purple-500 ${darkMode
-                                                    ? "bg-[#0d1728] text-[#e7edf6] border-[#2a3b56] placeholder-[#667a99]"
-                                                    : "bg-white text-gray-900 border-gray-300 placeholder-gray-400"
-                                                }`}
-                                        />
+                                        <div className="space-y-2">
 
-                                        <p
-                                            className={`text-xs mt-2 ${darkMode ? "text-[#667a99]" : "text-[#91a3be]"
-                                                }`}
-                                        >
-                                            Birden fazla etiketi virgülle ayırabilirsiniz.
-                                        </p>
+                                            <div className="flex justify-end">
+                                                {newTagIds.length > 0 && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setNewTagIds([])}
+                                                        className={`text-xs font-semibold transition ${darkMode
+                                                                ? "text-[#91a3be] hover:text-white"
+                                                                : "text-gray-400 hover:text-red-500"
+                                                            }`}
+                                                    >
+                                                        Tümünü temizle
+                                                    </button>
+                                                )}
+                                            </div>
+
+                                            {/* SEÇİLEN ETİKETLER */}
+                                            {newTagIds.length > 0 && (
+                                                <div className="flex flex-wrap gap-2">
+                                                    {uniqueTags
+                                                        .filter((tag) => newTagIds.includes(tag.id))
+                                                        .map((tag) => (
+                                                            <div
+                                                                key={tag.id}
+                                                                className={`inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs font-semibold ${darkMode
+                                                                        ? "bg-purple-500/10 border-purple-500/20 text-purple-300"
+                                                                        : "bg-purple-50 border-purple-100 text-purple-700"
+                                                                    }`}
+                                                            >
+                                                                <span>{tag.name}</span>
+
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() =>
+                                                                        setNewTagIds((prev) =>
+                                                                            prev.filter((id) => id !== tag.id)
+                                                                        )
+                                                                    }
+                                                                    className={`text-base leading-none transition ${darkMode
+                                                                            ? "text-purple-300 hover:text-white"
+                                                                            : "text-purple-400 hover:text-purple-700"
+                                                                        }`}
+                                                                    title="Etiketi kaldır"
+                                                                >
+                                                                    ×
+                                                                </button>
+                                                            </div>
+                                                        ))}
+                                                </div>
+                                            )}
+
+                                            {/* ETİKET ARAMA */}
+                                            <div className="relative" ref={tagDropdownRef}>
+                                                <div
+                                                    className={`relative flex items-center rounded-xl border transition-all ${showTagSelectOptions
+                                                            ? "ring-4 ring-purple-500/10 border-purple-500"
+                                                            : darkMode
+                                                                ? "border-[#2a3b56]"
+                                                                : "border-gray-300"
+                                                        } ${darkMode ? "bg-[#0d1728]" : "bg-white"}`}
+                                                >
+                                                    <svg
+                                                        className={`absolute left-4 h-4 w-4 ${darkMode ? "text-[#667a99]" : "text-gray-400"
+                                                            }`}
+                                                        fill="none"
+                                                        viewBox="0 0 24 24"
+                                                        stroke="currentColor"
+                                                        strokeWidth="2"
+                                                    >
+                                                        <path
+                                                            strokeLinecap="round"
+                                                            strokeLinejoin="round"
+                                                            d="m21 21-4.35-4.35m2.35-5.65a8 8 0 1 1-16 0 8 8 0 0 1 16 0Z"
+                                                        />
+                                                    </svg>
+
+                                                    <input
+                                                        type="text"
+                                                        value={tagSearch}
+                                                        onChange={(e) => {
+                                                            setTagSearch(e.target.value);
+                                                            setShowTagSelectOptions(true);
+                                                        }}
+                                                        onFocus={() => setShowTagSelectOptions(true)}
+                                                        placeholder="Etiket ara veya seç..."
+                                                        className={`w-full h-12 bg-transparent pl-11 pr-12 text-sm outline-none ${darkMode
+                                                                ? "text-[#e7edf6] placeholder:text-[#667a99]"
+                                                                : "text-gray-900 placeholder:text-gray-400"
+                                                            }`}
+                                                    />
+
+                                                    <button
+                                                        type="button"
+                                                        onClick={() =>
+                                                            setShowTagSelectOptions((prev) => !prev)
+                                                        }
+                                                        className={`absolute right-3 flex h-7 w-7 items-center justify-center rounded-lg transition ${darkMode
+                                                                ? "text-[#667a99] hover:bg-[#1b2940] hover:text-white"
+                                                                : "text-gray-400 hover:bg-gray-100 hover:text-gray-700"
+                                                            }`}
+                                                    >
+                                                        <svg
+                                                            className={`h-4 w-4 transition-transform ${showTagSelectOptions ? "rotate-180" : ""
+                                                                }`}
+                                                            fill="none"
+                                                            viewBox="0 0 24 24"
+                                                            stroke="currentColor"
+                                                            strokeWidth="2"
+                                                        >
+                                                            <path
+                                                                strokeLinecap="round"
+                                                                strokeLinejoin="round"
+                                                                d="m6 9 6 6 6-6"
+                                                            />
+                                                        </svg>
+                                                    </button>
+                                                </div>
+
+                                                {/* ETİKET LİSTESİ */}
+                                                {showTagSelectOptions && (
+                                                    <div
+                                                        className={`absolute z-50 mt-2 w-full overflow-hidden rounded-xl border shadow-xl ${darkMode
+                                                                ? "bg-[#0d1728] border-[#2a3b56]"
+                                                                : "bg-white border-gray-200"
+                                                            }`}
+                                                    >
+                                                        <div className="max-h-80 overflow-y-auto py-1">
+                                                            {uniqueTags
+                                                                .filter((tag) =>
+                                                                    tag.name
+                                                                        .toLowerCase()
+                                                                        .includes(tagSearch.trim().toLowerCase())
+                                                                )
+                                                                .map((tag) => {
+                                                                    const selected =
+                                                                        newTagIds.includes(tag.id);
+
+                                                                    return (
+                                                                        <button
+                                                                            key={tag.id}
+                                                                            type="button"
+                                                                            onClick={() => {
+                                                                                setNewTagIds((prev) =>
+                                                                                    selected
+                                                                                        ? prev.filter(
+                                                                                            (id) => id !== tag.id
+                                                                                        )
+                                                                                        : [...prev, tag.id]
+                                                                                );
+                                                                            }}
+                                                                            className={`flex w-full items-center justify-between px-4 py-3 text-left transition ${darkMode
+                                                                                    ? "hover:bg-[#121d30]"
+                                                                                    : "hover:bg-gray-50"
+                                                                                }`}
+                                                                        >
+                                                                            <div className="flex items-center gap-3">
+                                                                                <div
+                                                                                    className={`flex h-5 w-5 items-center justify-center rounded-md border transition ${selected
+                                                                                            ? "border-purple-600 bg-purple-600"
+                                                                                            : darkMode
+                                                                                                ? "border-[#40526f]"
+                                                                                                : "border-gray-300"
+                                                                                        }`}
+                                                                                >
+                                                                                    {selected && (
+                                                                                        <svg
+                                                                                            className="h-3.5 w-3.5 text-white"
+                                                                                            fill="none"
+                                                                                            viewBox="0 0 24 24"
+                                                                                            stroke="currentColor"
+                                                                                            strokeWidth="3"
+                                                                                        >
+                                                                                            <path
+                                                                                                strokeLinecap="round"
+                                                                                                strokeLinejoin="round"
+                                                                                                d="m5 12 4 4L19 6"
+                                                                                            />
+                                                                                        </svg>
+                                                                                    )}
+                                                                                </div>
+
+                                                                                <span
+                                                                                    className={`text-sm font-medium ${darkMode
+                                                                                            ? "text-[#d7e0ed]"
+                                                                                            : "text-gray-700"
+                                                                                        }`}
+                                                                                >
+                                                                                    {tag.name}
+                                                                                </span>
+                                                                            </div>
+
+                                                                            {selected && (
+                                                                                <span className="text-xs font-semibold text-purple-500">
+                                                                                    Seçildi
+                                                                                </span>
+                                                                            )}
+                                                                        </button>
+                                                                    );
+                                                                })}
+
+                                                            {uniqueTags.filter((tag) =>
+                                                                tag.name
+                                                                    .toLowerCase()
+                                                                    .includes(tagSearch.trim().toLowerCase())
+                                                            ).length === 0 && (
+                                                                    <div
+                                                                        className={`px-4 py-6 text-center text-sm ${darkMode
+                                                                                ? "text-[#667a99]"
+                                                                                : "text-gray-400"
+                                                                            }`}
+                                                                    >
+                                                                        Etiket bulunamadı.
+                                                                    </div>
+                                                                )}
+                                                        </div>
+                                                    </div>
+                                                )}
+                                            </div>
+
+                                            <p
+                                                className={`text-xs ${darkMode ? "text-[#667a99]" : "text-gray-400"
+                                                    }`}
+                                            >
+                                                Bir veya birden fazla etiket seçebilirsin.
+                                            </p>
+                                        </div>
+                                       
                                     </div>
 
                                     {/* Ortam Bağlantıları */}
@@ -3692,7 +4304,9 @@ function App() {
                                             setNewName("");
                                             setNewDescription("");
                                             setNewDepartmentIds([]);
-                                            setNewTag("");
+                                            setNewTagIds([]);
+                                            setTagSearch("");
+                                            setShowTagSelectOptions(false);
                                             setDevUrl("");
                                             setTestUrl("");
                                             setProdUrl("");
@@ -4648,29 +5262,7 @@ function App() {
                                                         Departman <span className="text-red-500">*</span>
                                                     </label>
 
-                                                    <div className="flex items-center gap-2">
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => setShowDepartmentForm(true)}
-                                                            className={`h-8 px-3 rounded-lg border text-xs font-semibold transition-all ${darkMode
-                                                                ? "bg-[#152238] border-[#2c405e] text-blue-400 hover:bg-blue-500/10 hover:border-blue-500/30"
-                                                                : "bg-white border-gray-200 text-blue-600 hover:bg-blue-50"
-                                                                }`}
-                                                        >
-                                                            + Ekle
-                                                        </button>
-
-                                                        <button
-                                                            type="button"
-                                                            onClick={deleteEditDepartment}
-                                                            className={`h-8 px-3 rounded-lg border text-xs font-semibold transition-all ${darkMode
-                                                                ? "bg-[#152238] border-[#2c405e] text-red-400 hover:bg-red-500/10 hover:border-red-500/30"
-                                                                : "bg-white border-gray-200 text-red-600 hover:bg-red-50"
-                                                                }`}
-                                                        >
-                                                            Sil
-                                                        </button>
-                                                    </div>
+                                                    
                                                 </div>
 
                                                 <div className="space-y-2">
@@ -4969,25 +5561,222 @@ function App() {
                                             </div>
                                         </div>
 
-                                        <input
-                                            type="text"
-                                            placeholder="Örn: API, Rapor, Veritabanı"
-                                            value={editTag}
-                                            onChange={(e) => setEditTag(e.target.value)}
-                                            className={`w-full h-12 border rounded-xl px-4 text-sm outline-none transition-all focus:ring-4 focus:ring-purple-500/10 focus:border-purple-500 ${darkMode
-                                                    ? "bg-[#0d1728] text-[#e7edf6] border-[#2a3b56] placeholder-[#667a99]"
-                                                    : "bg-white text-gray-900 border-gray-300 placeholder-gray-400"
-                                                }`}
-                                        />
+                                        <div className="space-y-2">
 
-                                        <p
-                                            className={`text-xs mt-2 ${darkMode
-                                                    ? "text-[#667a99]"
-                                                    : "text-[#91a3be]"
-                                                }`}
-                                        >
-                                            Birden fazla etiketi virgülle ayırabilirsiniz.
-                                        </p>
+                                            <div className="flex justify-end">
+                                                {editTagIds.length > 0 && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setEditTagIds([])}
+                                                        className={`text-xs font-semibold transition ${darkMode
+                                                                ? "text-[#91a3be] hover:text-white"
+                                                                : "text-gray-400 hover:text-red-500"
+                                                            }`}
+                                                    >
+                                                        Tümünü temizle
+                                                    </button>
+                                                )}
+                                            </div>
+
+                                            {/* SEÇİLEN ETİKETLER */}
+                                            {editTagIds.length > 0 && (
+                                                <div className="flex flex-wrap gap-2">
+                                                    {uniqueTags
+                                                        .filter((tag) => editTagIds.includes(tag.id))
+                                                        .map((tag) => (
+                                                            <div
+                                                                key={tag.id}
+                                                                className={`inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs font-semibold ${darkMode
+                                                                        ? "bg-purple-500/10 border-purple-500/20 text-purple-300"
+                                                                        : "bg-purple-50 border-purple-100 text-purple-700"
+                                                                    }`}
+                                                            >
+                                                                <span>{tag.name}</span>
+
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() =>
+                                                                        setEditTagIds((prev) =>
+                                                                            prev.filter((id) => id !== tag.id)
+                                                                        )
+                                                                    }
+                                                                    className="text-base leading-none"
+                                                                    title="Etiketi kaldır"
+                                                                >
+                                                                    ×
+                                                                </button>
+                                                            </div>
+                                                        ))}
+                                                </div>
+                                            )}
+
+                                            {/* ETİKET ARAMA */}
+                                            <div className="relative" ref={tagDropdownRef}>
+                                                <div
+                                                    className={`relative flex items-center rounded-xl border transition-all ${showTagSelectOptions
+                                                            ? "ring-4 ring-purple-500/10 border-purple-500"
+                                                            : darkMode
+                                                                ? "border-[#2a3b56]"
+                                                                : "border-gray-300"
+                                                        } ${darkMode ? "bg-[#0d1728]" : "bg-white"}`}
+                                                >
+                                                    <svg
+                                                        className={`absolute left-4 h-4 w-4 ${darkMode ? "text-[#667a99]" : "text-gray-400"
+                                                            }`}
+                                                        fill="none"
+                                                        viewBox="0 0 24 24"
+                                                        stroke="currentColor"
+                                                        strokeWidth="2"
+                                                    >
+                                                        <path
+                                                            strokeLinecap="round"
+                                                            strokeLinejoin="round"
+                                                            d="m21 21-4.35-4.35m2.35-5.65a8 8 0 1 1-16 0 8 8 0 0 1 16 0Z"
+                                                        />
+                                                    </svg>
+
+                                                    <input
+                                                        type="text"
+                                                        value={tagSearch}
+                                                        onChange={(e) => {
+                                                            setTagSearch(e.target.value);
+                                                            setShowTagSelectOptions(true);
+                                                        }}
+                                                        onFocus={() => setShowTagSelectOptions(true)}
+                                                        placeholder="Etiket ara veya seç..."
+                                                        className={`w-full h-12 bg-transparent pl-11 pr-12 text-sm outline-none ${darkMode
+                                                                ? "text-[#e7edf6] placeholder:text-[#667a99]"
+                                                                : "text-gray-900 placeholder:text-gray-400"
+                                                            }`}
+                                                    />
+
+                                                    <button
+                                                        type="button"
+                                                        onClick={() =>
+                                                            setShowTagSelectOptions((prev) => !prev)
+                                                        }
+                                                        className={`absolute right-3 flex h-7 w-7 items-center justify-center rounded-lg ${darkMode
+                                                                ? "text-[#667a99] hover:bg-[#1b2940]"
+                                                                : "text-gray-400 hover:bg-gray-100"
+                                                            }`}
+                                                    >
+                                                        <svg
+                                                            className={`h-4 w-4 transition-transform ${showTagSelectOptions ? "rotate-180" : ""
+                                                                }`}
+                                                            fill="none"
+                                                            viewBox="0 0 24 24"
+                                                            stroke="currentColor"
+                                                            strokeWidth="2"
+                                                        >
+                                                            <path
+                                                                strokeLinecap="round"
+                                                                strokeLinejoin="round"
+                                                                d="m6 9 6 6 6-6"
+                                                            />
+                                                        </svg>
+                                                    </button>
+                                                </div>
+
+                                                {/* ETİKET LİSTESİ */}
+                                                {showTagSelectOptions && (
+                                                    <div
+                                                        className={`absolute z-50 mt-2 w-full overflow-hidden rounded-xl border shadow-xl ${darkMode
+                                                                ? "bg-[#0d1728] border-[#2a3b56]"
+                                                                : "bg-white border-gray-200"
+                                                            }`}
+                                                    >
+                                                        <div className="max-h-80 overflow-y-auto py-1">
+                                                            {uniqueTags
+                                                                .filter((tag) =>
+                                                                    tag.name
+                                                                        .toLowerCase()
+                                                                        .includes(tagSearch.trim().toLowerCase())
+                                                                )
+                                                                .map((tag) => {
+                                                                    const selected = editTagIds.includes(tag.id);
+
+                                                                    return (
+                                                                        <button
+                                                                            key={tag.id}
+                                                                            type="button"
+                                                                            onClick={() =>
+                                                                                setEditTagIds((prev) =>
+                                                                                    selected
+                                                                                        ? prev.filter(
+                                                                                            (id) => id !== tag.id
+                                                                                        )
+                                                                                        : [...prev, tag.id]
+                                                                                )
+                                                                            }
+                                                                            className={`flex w-full items-center justify-between px-4 py-3 text-left transition ${darkMode
+                                                                                    ? "hover:bg-[#121d30]"
+                                                                                    : "hover:bg-gray-50"
+                                                                                }`}
+                                                                        >
+                                                                            <div className="flex items-center gap-3">
+                                                                                <div
+                                                                                    className={`flex h-5 w-5 items-center justify-center rounded-md border ${selected
+                                                                                            ? "border-purple-600 bg-purple-600"
+                                                                                            : darkMode
+                                                                                                ? "border-[#40526f]"
+                                                                                                : "border-gray-300"
+                                                                                        }`}
+                                                                                >
+                                                                                    {selected && (
+                                                                                        <svg
+                                                                                            className="h-3.5 w-3.5 text-white"
+                                                                                            fill="none"
+                                                                                            viewBox="0 0 24 24"
+                                                                                            stroke="currentColor"
+                                                                                            strokeWidth="3"
+                                                                                        >
+                                                                                            <path
+                                                                                                strokeLinecap="round"
+                                                                                                strokeLinejoin="round"
+                                                                                                d="m5 12 4 4L19 6"
+                                                                                            />
+                                                                                        </svg>
+                                                                                    )}
+                                                                                </div>
+
+                                                                                <span>{tag.name}</span>
+                                                                            </div>
+
+                                                                            {selected && (
+                                                                                <span className="text-xs font-semibold text-purple-500">
+                                                                                    Seçildi
+                                                                                </span>
+                                                                            )}
+                                                                        </button>
+                                                                    );
+                                                                })}
+
+                                                            {uniqueTags.filter((tag) =>
+                                                                tag.name
+                                                                    .toLowerCase()
+                                                                    .includes(tagSearch.trim().toLowerCase())
+                                                            ).length === 0 && (
+                                                                    <div
+                                                                        className={`px-4 py-6 text-center text-sm ${darkMode
+                                                                                ? "text-[#667a99]"
+                                                                                : "text-gray-400"
+                                                                            }`}
+                                                                    >
+                                                                        Etiket bulunamadı.
+                                                                    </div>
+                                                                )}
+                                                        </div>
+                                                    </div>
+                                                )}
+                                            </div>
+
+                                            <p
+                                                className={`text-xs ${darkMode ? "text-[#667a99]" : "text-gray-400"
+                                                    }`}
+                                            >
+                                                Bir veya birden fazla etiket seçebilirsin.
+                                            </p>
+                                        </div>
                                     </div>
 
 
