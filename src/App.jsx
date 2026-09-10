@@ -53,10 +53,11 @@ function highlightMatch(text, query) {
     );
 }
 function App() {
+    const isAdminPage = window.location.pathname.startsWith("/admin");
     const [systems, setSystems] = useState([]);
     const [departments, setDepartments] = useState([]);
     const [tags, setTags] = useState([]);
-    
+
     const refreshTags = async () => {
         try {
             const response = await fetch(`${API_BASE_URL}/tags`);
@@ -143,7 +144,6 @@ function App() {
     const [testUrl, setTestUrl] = useState("");
     const [prodUrl, setProdUrl] = useState("");
 
-    const [showAdminLogin, setShowAdminLogin] = useState(false);
     const [adminUsername, setAdminUsername] = useState(
         localStorage.getItem("rememberedAdminUsername") || ""
     );
@@ -154,18 +154,31 @@ function App() {
     const [adminToken, setAdminToken] = useState(
         sessionStorage.getItem("adminToken") || ""
     );
+    const isAdminMode = isAdminPage && Boolean(adminToken);
 
     const [newDepartmentName, setNewDepartmentName] = useState("");
 
     const [showEditForm, setShowEditForm] = useState(false);
     const [editingSystem, setEditingSystem] = useState(null);
+    const [openAdminMenuId, setOpenAdminMenuId] = useState(null);
+    useEffect(() => {
+        const closeAdminMenu = () => {
+            setOpenAdminMenuId(null);
+        };
+
+        document.addEventListener("click", closeAdminMenu);
+
+        return () => {
+            document.removeEventListener("click", closeAdminMenu);
+        };
+    }, []);
 
     const [editName, setEditName] = useState("");
     const [editDescription, setEditDescription] = useState("");
     const [editDepartmentIds, setEditDepartmentIds] = useState([]);
     const [editColor, setEditColor] = useState("Blue");
     const [editTagIds, setEditTagIds] = useState([]);
-    
+
 
     const [editDevUrl, setEditDevUrl] = useState("");
     const [editTestUrl, setEditTestUrl] = useState("");
@@ -243,6 +256,12 @@ function App() {
                 (t) => t.name.toLowerCase() === tag.name.toLowerCase()
             )
     );
+
+    
+
+        
+    
+
     const tagUsageCounts = systems.reduce((counts, system) => {
         system.tags?.forEach((tag) => {
             counts[tag.id] = (counts[tag.id] || 0) + 1;
@@ -590,13 +609,13 @@ function App() {
             return;
         }
         if (!prodUrl.trim()) {
-    showAlert(
-        "Production URL alanını doldurmalısın.",
-        "warning",
-        "Production URL Zorunlu"
-    );
-    return;
-}
+            showAlert(
+                "Production URL alanını doldurmalısın.",
+                "warning",
+                "Production URL Zorunlu"
+            );
+            return;
+        }
 
         const newSystem = {
             name: newName,
@@ -625,44 +644,44 @@ function App() {
         };
 
         try {
-    setSavingSystem(true);
+            setSavingSystem(true);
 
-    const minimumWait = new Promise((resolve) =>
-        setTimeout(resolve, 1500)
-    );
+            const minimumWait = new Promise((resolve) =>
+                setTimeout(resolve, 1500)
+            );
 
             const responsePromise = fetch(`${API_BASE_URL}/systems`, {
-        method: "POST",
-        headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${adminToken}`,
-        },
-        body: JSON.stringify(newSystem),
-    });
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    Authorization: `Bearer ${adminToken}`,
+                },
+                body: JSON.stringify(newSystem),
+            });
 
-    const [response] = await Promise.all([
-        responsePromise,
-        minimumWait
-    ]);
+            const [response] = await Promise.all([
+                responsePromise,
+                minimumWait
+            ]);
 
             if (!response.ok) {
                 const errorText = await response.text();
                 console.log("DEPARTMENT DELETE STATUS:", response.status);
                 console.log("DEPARTMENT DELETE RESPONSE:", errorText);
                 if (response.status === 401) {
-    setAdminToken("");
-    sessionStorage.removeItem("adminToken");
+                    setAdminToken("");
+                    sessionStorage.removeItem("adminToken");
 
-    setShowForm(false);
+                    setShowForm(false);
 
-    showAlert(
-        "Admin oturumunun süresi doldu. Lütfen tekrar giriş yap.",
-        "warning",
-        "Oturum Süresi Doldu"
-    );
+                    showAlert(
+                        "Admin oturumunun süresi doldu. Lütfen tekrar giriş yap.",
+                        "warning",
+                        "Oturum Süresi Doldu"
+                    );
 
-    return;
-}
+                    return;
+                }
                 console.error("Sistem kayıt hatası:", response.status, errorText);
 
                 showAlert(
@@ -693,16 +712,16 @@ function App() {
             setNewColor("Blue");
             setShowForm(false);
         } catch (error) {
-    console.error(error);
+            console.error(error);
 
-    showAlert(
-        "Sistem kaydedilirken beklenmeyen bir hata oluştu.",
-        "error",
-        "Kayıt Başarısız"
-    );
-} finally {
-    setSavingSystem(false);
-}
+            showAlert(
+                "Sistem kaydedilirken beklenmeyen bir hata oluştu.",
+                "error",
+                "Kayıt Başarısız"
+            );
+        } finally {
+            setSavingSystem(false);
+        }
     };
 
     if (loading) {
@@ -768,7 +787,6 @@ function App() {
             }
             sessionStorage.setItem("adminToken", data.token);
 
-            setShowAdminLogin(false);
 
             if (!rememberAdmin) {
                 setAdminUsername("");
@@ -1236,7 +1254,7 @@ function App() {
             }
         );
     };
-    
+
 
     const updateSystem = async () => {
         if (!editingSystem) return;
@@ -1334,19 +1352,19 @@ function App() {
                 "Sistem Güncellendi"
             );
         } catch (error) {
-    console.error(error);
+            console.error(error);
 
-    showAlert(
-        "Sistem güncellenirken beklenmeyen bir hata oluştu.",
-        "error",
-        "Güncelleme Başarısız"
-    );
-} finally {
-    setUpdatingSystem(false);
-}
+            showAlert(
+                "Sistem güncellenirken beklenmeyen bir hata oluştu.",
+                "error",
+                "Güncelleme Başarısız"
+            );
+        } finally {
+            setUpdatingSystem(false);
+        }
     };
 
-    if (showAdminLogin) {
+    if (isAdminPage && !adminToken) {
         return (
             <div
                 className={`relative min-h-screen flex items-center justify-center p-6 overflow-hidden ${darkMode
@@ -1390,7 +1408,7 @@ function App() {
                                 className={`text-xs font-medium ${darkMode ? "text-slate-400" : "text-slate-500"
                                     }`}
                             >
-                                System Catalog
+                                {isAdminPage ? "System Catalog Admin" : "System Catalog"}
                             </span>
                         </div>
                         <div className="mb-8">
@@ -1424,13 +1442,13 @@ function App() {
                             </div>
                         </div>
 
-                            <form
-                                onSubmit={(e) => {
-                                    e.preventDefault();
-                                    adminLogin();
-                                }}
-                                className="grid gap-4"
-                            >
+                        <form
+                            onSubmit={(e) => {
+                                e.preventDefault();
+                                adminLogin();
+                            }}
+                            className="grid gap-4"
+                        >
                             <div>
                                 <label className="block text-sm font-semibold mb-2">
                                     Kullanıcı Adı
@@ -1570,20 +1588,20 @@ function App() {
                                     />
                                 </div>
                             </label>
-                       
 
-                        <button
-                            type="submit"
-                            className="w-full h-12 mt-6 rounded-xl bg-gradient-to-r from-blue-600 to-blue-500 text-white font-semibold shadow-md shadow-blue-500/20 transition-all hover:shadow-lg hover:shadow-blue-500/25 hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.99]"
-                        >
-                            Giriş Yap
-                        </button>
+
+                            <button
+                                type="submit"
+                                className="w-full h-12 mt-6 rounded-xl bg-gradient-to-r from-blue-600 to-blue-500 text-white font-semibold shadow-md shadow-blue-500/20 transition-all hover:shadow-lg hover:shadow-blue-500/25 hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.99]"
+                            >
+                                Giriş Yap
+                            </button>
 
                         </form>
-                     
+
                         <button
                             type="button"
-                            onClick={() => setShowAdminLogin(false)}
+                            onClick={() => { window.location.href = "/"; }}
                             className={`w-full mt-3 text-sm font-medium ${darkMode
                                 ? "text-slate-400 hover:text-white"
                                 : "text-slate-500 hover:text-slate-900"
@@ -1600,8 +1618,8 @@ function App() {
     return (
         <div
             className={`min-h-screen flex overflow-x-hidden transition-colors duration-300 ${darkMode
-                    ? "bg-[#0b1220] text-[#e7edf6]"
-                    : "bg-[#f5f7fb] text-gray-900"
+                ? "bg-[#0b1220] text-[#e7edf6]"
+                : "bg-[#f5f7fb] text-gray-900"
                 }`}
         >
 
@@ -1626,16 +1644,16 @@ function App() {
                         {/* HEADER */}
                         <div
                             className={`px-5 py-5 border-b ${darkMode
-                                    ? "border-[#243651]"
-                                    : "border-slate-200"
+                                ? "border-[#243651]"
+                                : "border-slate-200"
                                 }`}
                         >
                             <div className="flex items-center justify-between gap-4">
                                 <div className="flex items-center gap-3">
                                     <div
                                         className={`w-10 h-10 rounded-xl flex items-center justify-center ${darkMode
-                                                ? "bg-blue-500/10 text-blue-300"
-                                                : "bg-blue-50 text-blue-600"
+                                            ? "bg-blue-500/10 text-blue-300"
+                                            : "bg-blue-50 text-blue-600"
                                             }`}
                                     >
                                         <svg
@@ -1659,8 +1677,8 @@ function App() {
 
                                         <p
                                             className={`text-xs mt-0.5 ${darkMode
-                                                    ? "text-slate-500"
-                                                    : "text-slate-400"
+                                                ? "text-slate-500"
+                                                : "text-slate-400"
                                                 }`}
                                         >
                                             {uniqueDepartments.length} toplam departman
@@ -1676,8 +1694,8 @@ function App() {
                                         setNewDepartmentName("");
                                     }}
                                     className={`w-9 h-9 rounded-lg flex items-center justify-center transition ${darkMode
-                                            ? "text-slate-400 hover:text-white hover:bg-slate-800"
-                                            : "text-slate-400 hover:text-slate-900 hover:bg-slate-100"
+                                        ? "text-slate-400 hover:text-white hover:bg-slate-800"
+                                        : "text-slate-400 hover:text-slate-900 hover:bg-slate-100"
                                         }`}
                                 >
                                     ✕
@@ -1693,8 +1711,8 @@ function App() {
                                     stroke="currentColor"
                                     strokeWidth="2"
                                     className={`absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 ${darkMode
-                                            ? "text-slate-500"
-                                            : "text-slate-400"
+                                        ? "text-slate-500"
+                                        : "text-slate-400"
                                         }`}
                                 >
                                     <circle cx="11" cy="11" r="7" />
@@ -1709,8 +1727,8 @@ function App() {
                                         setDepartmentManagerSearch(e.target.value)
                                     }
                                     className={`w-full h-11 pl-10 pr-4 rounded-xl border text-sm outline-none transition-all focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 ${darkMode
-                                            ? "bg-[#0b1424] border-[#2a3b56] text-white placeholder-slate-600"
-                                            : "bg-slate-50 border-slate-200 text-slate-900 placeholder-slate-400 focus:bg-white"
+                                        ? "bg-[#0b1424] border-[#2a3b56] text-white placeholder-slate-600"
+                                        : "bg-slate-50 border-slate-200 text-slate-900 placeholder-slate-400 focus:bg-white"
                                         }`}
                                 />
                             </div>
@@ -1753,14 +1771,14 @@ function App() {
                         <div className="grid grid-cols-2 gap-3 px-5 py-4">
                             <div
                                 className={`rounded-xl border px-4 py-3 ${darkMode
-                                        ? "bg-[#121e32] border-[#243651]"
-                                        : "bg-slate-50 border-slate-200"
+                                    ? "bg-[#121e32] border-[#243651]"
+                                    : "bg-slate-50 border-slate-200"
                                     }`}
                             >
                                 <p
                                     className={`text-[11px] font-medium ${darkMode
-                                            ? "text-slate-500"
-                                            : "text-slate-400"
+                                        ? "text-slate-500"
+                                        : "text-slate-400"
                                         }`}
                                 >
                                     Kullanılan
@@ -1780,14 +1798,14 @@ function App() {
 
                             <div
                                 className={`rounded-xl border px-4 py-3 ${darkMode
-                                        ? "bg-[#121e32] border-[#243651]"
-                                        : "bg-slate-50 border-slate-200"
+                                    ? "bg-[#121e32] border-[#243651]"
+                                    : "bg-slate-50 border-slate-200"
                                     }`}
                             >
                                 <p
                                     className={`text-[11px] font-medium ${darkMode
-                                            ? "text-slate-500"
-                                            : "text-slate-400"
+                                        ? "text-slate-500"
+                                        : "text-slate-400"
                                         }`}
                                 >
                                     Kullanılmayan
@@ -1813,8 +1831,8 @@ function App() {
                             {filteredManagerDepartments.length === 0 ? (
                                 <div
                                     className={`py-14 text-center text-sm ${darkMode
-                                            ? "text-slate-500"
-                                            : "text-slate-400"
+                                        ? "text-slate-500"
+                                        : "text-slate-400"
                                         }`}
                                 >
                                     {uniqueDepartments.length === 0
@@ -1836,19 +1854,19 @@ function App() {
                                                 <div
                                                     key={department.id}
                                                     className={`group flex items-center justify-between gap-3 rounded-xl px-3.5 py-3 border transition ${darkMode
-                                                            ? "border-transparent hover:border-[#30415e] hover:bg-[#152238]"
-                                                            : "border-transparent hover:border-slate-200 hover:bg-slate-50"
+                                                        ? "border-transparent hover:border-[#30415e] hover:bg-[#152238]"
+                                                        : "border-transparent hover:border-slate-200 hover:bg-slate-50"
                                                         }`}
                                                 >
                                                     <div className="flex items-center gap-3 min-w-0">
                                                         <div
                                                             className={`w-8 h-8 shrink-0 rounded-lg flex items-center justify-center text-xs font-bold ${isUsed
-                                                                    ? darkMode
-                                                                        ? "bg-blue-500/10 text-blue-300"
-                                                                        : "bg-blue-50 text-blue-600"
-                                                                    : darkMode
-                                                                        ? "bg-slate-800 text-slate-400"
-                                                                        : "bg-slate-100 text-slate-500"
+                                                                ? darkMode
+                                                                    ? "bg-blue-500/10 text-blue-300"
+                                                                    : "bg-blue-50 text-blue-600"
+                                                                : darkMode
+                                                                    ? "bg-slate-800 text-slate-400"
+                                                                    : "bg-slate-100 text-slate-500"
                                                                 }`}
                                                         >
                                                             D
@@ -1861,8 +1879,8 @@ function App() {
 
                                                             <p
                                                                 className={`text-[11px] mt-0.5 ${darkMode
-                                                                        ? "text-slate-500"
-                                                                        : "text-slate-400"
+                                                                    ? "text-slate-500"
+                                                                    : "text-slate-400"
                                                                     }`}
                                                             >
                                                                 {isUsed
@@ -1886,12 +1904,12 @@ function App() {
                                                                 : "Departmanı sil"
                                                         }
                                                         className={`shrink-0 h-8 px-3 rounded-lg border text-xs font-semibold transition ${isUsed
-                                                                ? darkMode
-                                                                    ? "border-slate-700 text-slate-600 cursor-not-allowed"
-                                                                    : "border-slate-200 text-slate-300 cursor-not-allowed"
-                                                                : darkMode
-                                                                    ? "border-red-500/20 text-red-400 hover:bg-red-500/10 hover:border-red-500/40"
-                                                                    : "border-red-200 text-red-600 hover:bg-red-50"
+                                                            ? darkMode
+                                                                ? "border-slate-700 text-slate-600 cursor-not-allowed"
+                                                                : "border-slate-200 text-slate-300 cursor-not-allowed"
+                                                            : darkMode
+                                                                ? "border-red-500/20 text-red-400 hover:bg-red-500/10 hover:border-red-500/40"
+                                                                : "border-red-200 text-red-600 hover:bg-red-50"
                                                             }`}
                                                     >
                                                         Sil
@@ -1933,8 +1951,8 @@ function App() {
                                 <div className="flex items-center gap-3">
                                     <div
                                         className={`w-10 h-10 rounded-xl flex items-center justify-center ${darkMode
-                                                ? "bg-violet-500/10 text-violet-300"
-                                                : "bg-violet-50 text-violet-600"
+                                            ? "bg-violet-500/10 text-violet-300"
+                                            : "bg-violet-50 text-violet-600"
                                             }`}
                                     >
                                         <svg
@@ -1957,8 +1975,8 @@ function App() {
 
                                         <p
                                             className={`text-xs mt-0.5 ${darkMode
-                                                    ? "text-slate-500"
-                                                    : "text-slate-400"
+                                                ? "text-slate-500"
+                                                : "text-slate-400"
                                                 }`}
                                         >
                                             {uniqueTags.length} toplam etiket
@@ -1973,8 +1991,8 @@ function App() {
                                         setTagManagerSearch("");
                                     }}
                                     className={`w-9 h-9 rounded-lg flex items-center justify-center transition ${darkMode
-                                            ? "text-slate-400 hover:text-white hover:bg-slate-800"
-                                            : "text-slate-400 hover:text-slate-900 hover:bg-slate-100"
+                                        ? "text-slate-400 hover:text-white hover:bg-slate-800"
+                                        : "text-slate-400 hover:text-slate-900 hover:bg-slate-100"
                                         }`}
                                 >
                                     ✕
@@ -1990,8 +2008,8 @@ function App() {
                                     stroke="currentColor"
                                     strokeWidth="2"
                                     className={`absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 ${darkMode
-                                            ? "text-slate-500"
-                                            : "text-slate-400"
+                                        ? "text-slate-500"
+                                        : "text-slate-400"
                                         }`}
                                 >
                                     <circle cx="11" cy="11" r="7" />
@@ -2006,8 +2024,8 @@ function App() {
                                         setTagManagerSearch(e.target.value)
                                     }
                                     className={`w-full h-11 pl-10 pr-4 rounded-xl border text-sm outline-none transition-all focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 ${darkMode
-                                            ? "bg-[#0b1424] border-[#2a3b56] text-white placeholder-slate-600"
-                                            : "bg-slate-50 border-slate-200 text-slate-900 placeholder-slate-400 focus:bg-white"
+                                        ? "bg-[#0b1424] border-[#2a3b56] text-white placeholder-slate-600"
+                                        : "bg-slate-50 border-slate-200 text-slate-900 placeholder-slate-400 focus:bg-white"
                                         }`}
                                 />
                             </div>
@@ -2049,14 +2067,14 @@ function App() {
                         <div className="grid grid-cols-2 gap-3 px-5 py-4">
                             <div
                                 className={`rounded-xl border px-4 py-3 ${darkMode
-                                        ? "bg-[#121e32] border-[#243651]"
-                                        : "bg-slate-50 border-slate-200"
+                                    ? "bg-[#121e32] border-[#243651]"
+                                    : "bg-slate-50 border-slate-200"
                                     }`}
                             >
                                 <p
                                     className={`text-[11px] font-medium ${darkMode
-                                            ? "text-slate-500"
-                                            : "text-slate-400"
+                                        ? "text-slate-500"
+                                        : "text-slate-400"
                                         }`}
                                 >
                                     Kullanılan
@@ -2074,14 +2092,14 @@ function App() {
 
                             <div
                                 className={`rounded-xl border px-4 py-3 ${darkMode
-                                        ? "bg-[#121e32] border-[#243651]"
-                                        : "bg-slate-50 border-slate-200"
+                                    ? "bg-[#121e32] border-[#243651]"
+                                    : "bg-slate-50 border-slate-200"
                                     }`}
                             >
                                 <p
                                     className={`text-[11px] font-medium ${darkMode
-                                            ? "text-slate-500"
-                                            : "text-slate-400"
+                                        ? "text-slate-500"
+                                        : "text-slate-400"
                                         }`}
                                 >
                                     Kullanılmayan
@@ -2103,8 +2121,8 @@ function App() {
                             {filteredManagerTags.length === 0 ? (
                                 <div
                                     className={`py-14 text-center text-sm ${darkMode
-                                            ? "text-slate-500"
-                                            : "text-slate-400"
+                                        ? "text-slate-500"
+                                        : "text-slate-400"
                                         }`}
                                 >
                                     {uniqueTags.length === 0
@@ -2123,19 +2141,19 @@ function App() {
                                             <div
                                                 key={tag.id}
                                                 className={`group flex items-center justify-between gap-3 rounded-xl px-3.5 py-3 border transition ${darkMode
-                                                        ? "border-transparent hover:border-[#30415e] hover:bg-[#152238]"
-                                                        : "border-transparent hover:border-slate-200 hover:bg-slate-50"
+                                                    ? "border-transparent hover:border-[#30415e] hover:bg-[#152238]"
+                                                    : "border-transparent hover:border-slate-200 hover:bg-slate-50"
                                                     }`}
                                             >
                                                 <div className="flex items-center gap-3 min-w-0">
                                                     <div
                                                         className={`w-8 h-8 shrink-0 rounded-lg flex items-center justify-center text-xs font-bold ${isUsed
-                                                                ? darkMode
-                                                                    ? "bg-blue-500/10 text-blue-300"
-                                                                    : "bg-blue-50 text-blue-600"
-                                                                : darkMode
-                                                                    ? "bg-slate-800 text-slate-400"
-                                                                    : "bg-slate-100 text-slate-500"
+                                                            ? darkMode
+                                                                ? "bg-blue-500/10 text-blue-300"
+                                                                : "bg-blue-50 text-blue-600"
+                                                            : darkMode
+                                                                ? "bg-slate-800 text-slate-400"
+                                                                : "bg-slate-100 text-slate-500"
                                                             }`}
                                                     >
                                                         #
@@ -2148,8 +2166,8 @@ function App() {
 
                                                         <p
                                                             className={`text-[11px] mt-0.5 ${darkMode
-                                                                    ? "text-slate-500"
-                                                                    : "text-slate-400"
+                                                                ? "text-slate-500"
+                                                                : "text-slate-400"
                                                                 }`}
                                                         >
                                                             {isUsed
@@ -2169,12 +2187,12 @@ function App() {
                                                             : "Etiketi sil"
                                                     }
                                                     className={`w-8 h-8 shrink-0 rounded-lg flex items-center justify-center transition ${isUsed
-                                                            ? darkMode
-                                                                ? "text-slate-700 cursor-not-allowed"
-                                                                : "text-slate-300 cursor-not-allowed"
-                                                            : darkMode
-                                                                ? "text-slate-500 hover:text-red-400 hover:bg-red-500/10"
-                                                                : "text-slate-400 hover:text-red-600 hover:bg-red-50"
+                                                        ? darkMode
+                                                            ? "text-slate-700 cursor-not-allowed"
+                                                            : "text-slate-300 cursor-not-allowed"
+                                                        : darkMode
+                                                            ? "text-slate-500 hover:text-red-400 hover:bg-red-500/10"
+                                                            : "text-slate-400 hover:text-red-600 hover:bg-red-50"
                                                         }`}
                                                 >
                                                     <svg
@@ -2202,14 +2220,14 @@ function App() {
                         {/* ALT BİLGİ */}
                         <div
                             className={`px-5 py-4 border-t ${darkMode
-                                    ? "border-[#243651]"
-                                    : "border-slate-200"
+                                ? "border-[#243651]"
+                                : "border-slate-200"
                                 }`}
                         >
                             <p
                                 className={`text-[11px] leading-5 ${darkMode
-                                        ? "text-slate-500"
-                                        : "text-slate-400"
+                                    ? "text-slate-500"
+                                    : "text-slate-400"
                                     }`}
                             >
                                 Bir sistem tarafından kullanılan etiketler silinemez.
@@ -2220,8 +2238,8 @@ function App() {
                 </div>
             )}
 
-                    {appAlert.open && (
-                        <div className="fixed inset-0 z-[230] flex items-center justify-center p-4 bg-slate-950/55 backdrop-blur-md">
+            {appAlert.open && (
+                <div className="fixed inset-0 z-[230] flex items-center justify-center p-4 bg-slate-950/55 backdrop-blur-md">
                     <div
                         className={`w-full max-w-md overflow-hidden rounded-[28px] border shadow-2xl ${darkMode
                             ? "bg-[#111c2f] border-[#2a3b56] text-[#e7edf6]"
@@ -2302,8 +2320,8 @@ function App() {
                 </div>
             )}
 
-                    {appConfirm.open && (
-                        <div className="fixed inset-0 z-[220] flex items-center justify-center p-4 bg-slate-950/55 backdrop-blur-md">
+            {appConfirm.open && (
+                <div className="fixed inset-0 z-[220] flex items-center justify-center p-4 bg-slate-950/55 backdrop-blur-md">
                     <div
                         className={`w-full max-w-md overflow-hidden rounded-[28px] border shadow-2xl ${darkMode
                             ? "bg-[#111c2f] border-[#2a3b56] text-[#e7edf6]"
@@ -2495,8 +2513,8 @@ function App() {
             {/* SIDEBAR */}
             <aside
                 className={`fixed inset-y-0 left-0 z-[80] h-screen w-72 overflow-y-auto border-r p-5 transition-all duration-300 lg:z-50 lg:translate-x-0 ${sidebarOpen
-                        ? "translate-x-0 lg:w-64"
-                        : "-translate-x-full lg:w-20"
+                    ? "translate-x-0 lg:w-64"
+                    : "-translate-x-full lg:w-20"
                     } ${darkMode
                         ? "bg-[#08111f] border-[#1b2a42]"
                         : "bg-white border-[#e7ebf2]"
@@ -2686,47 +2704,7 @@ function App() {
 
                         {sidebarOpen && showDepartmentMenu && (
                             <div className="mt-1 ml-3 space-y-1">
-                                {adminToken && (
-                                    <button
-                                        type="button"
-                                        onClick={(e) => {
-                                            e.stopPropagation();
-                                            setShowDepartmentManager(true);
-                                        }}
-                                        className={`mb-2 w-full flex items-center justify-between gap-3 px-3 py-2 rounded-lg text-xs font-semibold transition-all ${darkMode
-                                                ? "text-blue-300 bg-transparent hover:bg-blue-500/10"
-                                                : "text-blue-700 bg-white hover:bg-blue-50"
-                                            }`}
-                                    >
-                                        <div className="flex items-center gap-2.5">
-                                            <svg
-                                                xmlns="http://www.w3.org/2000/svg"
-                                                viewBox="0 0 24 24"
-                                                fill="none"
-                                                stroke="currentColor"
-                                                strokeWidth="2"
-                                                className="w-4 h-4 shrink-0"
-                                            >
-                                                <path d="M3 21h18" />
-                                                <path d="M5 21V7l7-4 7 4v14" />
-                                                <path d="M9 21v-6h6v6" />
-                                            </svg>
 
-                                            <span>Departmanları yönet</span>
-                                        </div>
-
-                                        <svg
-                                            xmlns="http://www.w3.org/2000/svg"
-                                            viewBox="0 0 24 24"
-                                            fill="none"
-                                            stroke="currentColor"
-                                            strokeWidth="2"
-                                            className="w-3.5 h-3.5 opacity-50"
-                                        >
-                                            <path d="m9 18 6-6-6-6" />
-                                        </svg>
-                                    </button>
-                                )}
 
                                 {uniqueDepartments.map((department) => (
                                     <label
@@ -2796,8 +2774,8 @@ function App() {
                             <div className="flex items-center justify-between w-full">
                                 <div
                                     className={`flex items-center ${sidebarOpen
-                                            ? "justify-start gap-3"
-                                            : "justify-center w-full"
+                                        ? "justify-start gap-3"
+                                        : "justify-center w-full"
                                         }`}
                                 >
                                     <svg
@@ -2833,68 +2811,19 @@ function App() {
 
                         {sidebarOpen && showTagMenu && (
                             <div className="mt-1 ml-3 space-y-1">
-                                {adminToken && (
-                                    <button
-                                        type="button"
-                                        onClick={(e) => {
-                                            e.stopPropagation();
-                                            setShowTagManager(true);
-                                        }}
-                                        className={`mb-2 w-full flex items-center justify-between gap-3 px-3 py-2 rounded-lg text-xs font-semibold transition-all ${darkMode
-                                                ? "text-blue-300 bg-transparent hover:bg-blue-500/10"
-                                                : "text-blue-700 bg-white hover:bg-blue-50"
-                                            }`}
-                                    >
-                                        <div className="flex items-center gap-2.5">
-                                            <svg
-                                                xmlns="http://www.w3.org/2000/svg"
-                                                viewBox="0 0 24 24"
-                                                fill="none"
-                                                stroke="currentColor"
-                                                strokeWidth="2"
-                                                strokeLinecap="round"
-                                                strokeLinejoin="round"
-                                                className="w-4 h-4 shrink-0"
-                                            >
-                                                <path d="M4 21v-7" />
-                                                <path d="M4 10V3" />
-                                                <path d="M12 21v-9" />
-                                                <path d="M12 8V3" />
-                                                <path d="M20 21v-5" />
-                                                <path d="M20 12V3" />
-                                                <path d="M1 14h6" />
-                                                <path d="M9 8h6" />
-                                                <path d="M17 16h6" />
-                                            </svg>
 
-                                            <span>Etiketleri yönet</span>
-                                        </div>
-
-                                        <svg
-                                            xmlns="http://www.w3.org/2000/svg"
-                                            viewBox="0 0 24 24"
-                                            fill="none"
-                                            stroke="currentColor"
-                                            strokeWidth="2"
-                                            className="w-3.5 h-3.5 opacity-50"
-                                        >
-                                            <path d="m9 18 6-6-6-6" />
-                                        </svg>
-                                    </button>
-                                
-                                )}
                                 {uniqueTags.map((tag) => (
                                     <div
                                         key={tag.id}
                                         className={`w-full flex items-center gap-2 px-2 py-1 rounded-lg transition ${darkMode
-                                                ? "hover:bg-[#1b2940]"
-                                                : "hover:bg-blue-50"
+                                            ? "hover:bg-[#1b2940]"
+                                            : "hover:bg-blue-50"
                                             }`}
                                     >
                                         <label
                                             className={`flex flex-1 items-center gap-3 px-2 py-1 text-sm cursor-pointer ${darkMode
-                                                    ? "text-[#c3cee0]"
-                                                    : "text-gray-600"
+                                                ? "text-[#c3cee0]"
+                                                : "text-gray-600"
                                                 }`}
                                         >
                                             <input
@@ -2918,7 +2847,7 @@ function App() {
                                         </label>
                                     </div>
                                 ))}
-                                
+
                             </div>
                         )}
                     </div>
@@ -2979,10 +2908,22 @@ function App() {
                         : "bg-white/95 border-[#e7ebf2]"
                         } backdrop-blur-xl`}
                 >
-                    <div className="flex flex-col gap-3 px-3 py-3 sm:px-6 xl:flex-row xl:items-center xl:justify-between">
+                    <div
+                        className={
+                            isAdminMode
+                                ? "flex flex-col gap-3 px-3 py-3 sm:px-6 xl:flex-row xl:items-center xl:justify-between"
+                                : "flex flex-col gap-2 px-3 py-3 sm:flex-row sm:items-center sm:px-6"
+                        }
+                    >
 
                         {/* SOL TARAF */}
-                        <div className="flex w-full min-w-0 items-center gap-2 sm:gap-3 xl:w-auto">
+                        <div
+                            className={
+                                isAdminMode
+                                    ? "flex w-full min-w-0 items-center gap-2 sm:gap-3 xl:w-auto"
+                                    : "flex w-full min-w-0 items-center gap-2 sm:flex-1 sm:gap-3"
+                            }
+                        >
 
                             <button
                                 type="button"
@@ -3041,8 +2982,8 @@ function App() {
                                         type="button"
                                         onClick={() => setSearch("")}
                                         className={`absolute right-3 top-1/2 -translate-y-1/2 w-6 h-6 flex items-center justify-center rounded-md transition ${darkMode
-                                                ? "text-[#667a99] hover:text-white hover:bg-[#1b2940]"
-                                                : "text-[#91a3be] hover:text-gray-700 hover:bg-gray-200"
+                                            ? "text-[#667a99] hover:text-white hover:bg-[#1b2940]"
+                                            : "text-[#91a3be] hover:text-gray-700 hover:bg-gray-200"
                                             }`}
                                         title="Aramayı temizle"
                                     >
@@ -3123,7 +3064,13 @@ function App() {
                         </div>
 
                         {/* SAĞ TARAF */}
-                        <div className="flex w-full items-center justify-end gap-2 sm:gap-3 xl:ml-auto xl:w-auto">
+                        <div
+                            className={
+                                isAdminMode
+                                    ? "flex w-full items-center justify-end gap-2 sm:gap-3 xl:ml-auto xl:w-auto"
+                                    : "flex w-full items-center justify-end gap-2 sm:w-auto sm:shrink-0 sm:gap-3"
+                            }
+                        >
 
                             {/* TEMA */}
                             <button
@@ -3257,7 +3204,10 @@ function App() {
                             </div>
 
                             {/* ADMIN */}
-                            {adminToken ? (
+
+                            
+
+                            {isAdminMode && (
                                 <button
                                     type="button"
                                     onClick={adminLogout}
@@ -3268,15 +3218,8 @@ function App() {
                                 >
                                     Admin Çıkış
                                 </button>
-                            ) : (
-                                <button
-                                    type="button"
-                                    onClick={() => setShowAdminLogin(true)}
-                                    className="h-11 px-5 rounded-xl bg-blue-600 text-white text-sm font-semibold shadow-sm shadow-blue-600/20 hover:bg-blue-700 hover:shadow-md hover:shadow-blue-600/20 transition-all"
-                                >
-                                    Admin Girişi
-                                </button>
                             )}
+
                         </div>
                     </div>
 
@@ -3285,6 +3228,147 @@ function App() {
                 </header>
 
                 <div className="p-4 sm:p-6 lg:p-8">
+
+                    {isAdminMode && (
+                        <section className="max-w-[1500px] mx-auto mb-4">
+                            <div
+                                className={`flex items-center justify-between rounded-xl border px-5 py-3 ${darkMode
+                                        ? "bg-[#101a2d] border-[#263650]"
+                                        : "bg-white border-slate-200"
+                                    }`}
+                            >
+                                <div>
+                                    <div>
+                                        <div className="flex items-center gap-2">
+                                            <h1 className="text-lg font-bold">
+                                                System Catalog Admin
+                                            </h1>
+
+                                            <span
+                                                className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ${darkMode
+                                                        ? "bg-blue-500/10 text-blue-300"
+                                                        : "bg-blue-50 text-blue-700"
+                                                    }`}
+                                            >
+                                                <span className="w-1.5 h-1.5 rounded-full bg-blue-500" />
+                                                Yönetim
+                                            </span>
+                                        </div>
+
+                                        <div
+                                            className={`mt-1 flex items-center gap-4 text-xs ${darkMode ? "text-slate-400" : "text-slate-500"
+                                                }`}
+                                        >
+                                            <span><strong>{systems.length}</strong> Sistem</span>
+                                            <span><strong>{uniqueDepartments.length}</strong> Departman</span>
+                                            <span><strong>{uniqueTags.length}</strong> Etiket</span>
+                                        </div>
+                                    </div>
+
+                                    
+                                    
+                                </div>
+
+
+                            </div>
+                        </section>
+                    )}
+
+                    {isAdminMode && (
+                        <section className="mb-6">
+                            <div className="flex items-center justify-between mb-3">
+                                <div>
+                                    <h2 className="text-lg font-bold">
+                                        Hızlı İşlemler
+                                    </h2>
+
+                                    
+                                </div>
+                            </div>
+
+                            <div className="grid sm:grid-cols-3 gap-3">
+                                <button
+                                    type="button"
+                                    onClick={() => setShowForm(true)}
+                                    className={`text-left p-4 rounded-xl border transition-all hover:-translate-y-0.5 ${darkMode
+                                        ? "bg-[#101a2d] border-[#263650] hover:border-blue-500/40"
+                                        : "bg-white border-slate-200 hover:border-blue-300 hover:shadow-md"
+                                        }`}
+                                >
+                                    <div className="w-9 h-9 rounded-xl bg-blue-500/10 text-blue-600 flex items-center justify-center mb-3">
+                                        +
+                                    </div>
+
+                                    <h3 className="font-bold">
+                                        Yeni Sistem
+                                    </h3>
+
+                                    <p
+                                        className={`text-xs mt-1 ${darkMode
+                                            ? "text-slate-500"
+                                            : "text-slate-500"
+                                            }`}
+                                    >
+                                        Kataloğa yeni sistem ve bağlantılar ekleyin.
+                                    </p>
+                                </button>
+
+                                <button
+                                    type="button"
+                                    onClick={() => setShowDepartmentManager(true)}
+                                    className={`text-left p-5 rounded-2xl border transition-all hover:-translate-y-0.5 ${darkMode
+                                        ? "bg-[#101a2d] border-[#263650] hover:border-emerald-500/40"
+                                        : "bg-white border-slate-200 hover:border-emerald-300 hover:shadow-md"
+                                        }`}
+                                >
+                                    <div className="w-10 h-10 rounded-xl bg-emerald-500/10 text-emerald-600 flex items-center justify-center mb-4">
+                                        D
+                                    </div>
+
+                                    <h3 className="font-bold">
+                                        Departmanlar
+                                    </h3>
+
+                                    <p
+                                        className={`text-xs mt-1 ${darkMode
+                                            ? "text-slate-500"
+                                            : "text-slate-500"
+                                            }`}
+                                    >
+                                        Departmanları oluşturun veya yönetin.
+                                    </p>
+                                </button>
+
+                                <button
+                                    type="button"
+                                    onClick={() => setShowTagManager(true)}
+                                    className={`text-left p-5 rounded-2xl border transition-all hover:-translate-y-0.5 ${darkMode
+                                        ? "bg-[#101a2d] border-[#263650] hover:border-violet-500/40"
+                                        : "bg-white border-slate-200 hover:border-violet-300 hover:shadow-md"
+                                        }`}
+                                >
+                                    <div className="w-10 h-10 rounded-xl bg-violet-500/10 text-violet-600 flex items-center justify-center mb-4">
+                                        #
+                                    </div>
+
+                                    <h3 className="font-bold">
+                                        Etiketler
+                                    </h3>
+
+                                    <p
+                                        className={`text-xs mt-1 ${darkMode
+                                            ? "text-slate-500"
+                                            : "text-slate-500"
+                                            }`}
+                                    >
+                                        Etiketleri oluşturun ve düzenleyin.
+                                    </p>
+                                </button>
+                            </div>
+                        </section>
+                    )}
+
+
 
                     {/* SAYFA ÖZETİ / AKTİF FİLTRELER */}
                     <section className="max-w-[1500px] mx-auto mb-6">
@@ -3359,10 +3443,10 @@ function App() {
                         )}
                     </section>
 
-                    
 
 
-                    {adminToken && showForm && (
+
+                    {isAdminMode && showForm && (
                         <div className="fixed inset-0 bg-[#020617]/65 backdrop-blur-sm flex items-center justify-center z-50 p-4">
 
                             <div
@@ -3391,15 +3475,15 @@ function App() {
 
                                     <button
                                         type="button"
-                                         onClick={() => {
+                                        onClick={() => {
                                             setShowForm(false);
 
                                             setNewName("");
                                             setNewDescription("");
-                                             setNewDepartmentIds([]);
-                                             setTagSearch("");
-                                             setShowTagSelectOptions(false);
-                                             setNewTagIds([]);
+                                            setNewDepartmentIds([]);
+                                            setTagSearch("");
+                                            setShowTagSelectOptions(false);
+                                            setNewTagIds([]);
                                             setDevUrl("");
                                             setTestUrl("");
                                             setProdUrl("");
@@ -3489,7 +3573,7 @@ function App() {
                                                         Departman <span className="text-red-500">*</span>
                                                     </label>
 
-                                                    
+
                                                 </div>
 
                                                 <div className="space-y-2">
@@ -3765,8 +3849,8 @@ function App() {
                                                         type="button"
                                                         onClick={() => setNewTagIds([])}
                                                         className={`text-xs font-semibold transition ${darkMode
-                                                                ? "text-[#91a3be] hover:text-white"
-                                                                : "text-gray-400 hover:text-red-500"
+                                                            ? "text-[#91a3be] hover:text-white"
+                                                            : "text-gray-400 hover:text-red-500"
                                                             }`}
                                                     >
                                                         Tümünü temizle
@@ -3783,8 +3867,8 @@ function App() {
                                                             <div
                                                                 key={tag.id}
                                                                 className={`inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs font-semibold ${darkMode
-                                                                        ? "bg-purple-500/10 border-purple-500/20 text-purple-300"
-                                                                        : "bg-purple-50 border-purple-100 text-purple-700"
+                                                                    ? "bg-purple-500/10 border-purple-500/20 text-purple-300"
+                                                                    : "bg-purple-50 border-purple-100 text-purple-700"
                                                                     }`}
                                                             >
                                                                 <span>{tag.name}</span>
@@ -3797,8 +3881,8 @@ function App() {
                                                                         )
                                                                     }
                                                                     className={`text-base leading-none transition ${darkMode
-                                                                            ? "text-purple-300 hover:text-white"
-                                                                            : "text-purple-400 hover:text-purple-700"
+                                                                        ? "text-purple-300 hover:text-white"
+                                                                        : "text-purple-400 hover:text-purple-700"
                                                                         }`}
                                                                     title="Etiketi kaldır"
                                                                 >
@@ -3813,10 +3897,10 @@ function App() {
                                             <div className="relative" ref={tagDropdownRef}>
                                                 <div
                                                     className={`relative flex items-center rounded-xl border transition-all ${showTagSelectOptions
-                                                            ? "ring-4 ring-purple-500/10 border-purple-500"
-                                                            : darkMode
-                                                                ? "border-[#2a3b56]"
-                                                                : "border-gray-300"
+                                                        ? "ring-4 ring-purple-500/10 border-purple-500"
+                                                        : darkMode
+                                                            ? "border-[#2a3b56]"
+                                                            : "border-gray-300"
                                                         } ${darkMode ? "bg-[#0d1728]" : "bg-white"}`}
                                                 >
                                                     <svg
@@ -3844,8 +3928,8 @@ function App() {
                                                         onFocus={() => setShowTagSelectOptions(true)}
                                                         placeholder="Etiket ara veya seç..."
                                                         className={`w-full h-12 bg-transparent pl-11 pr-12 text-sm outline-none ${darkMode
-                                                                ? "text-[#e7edf6] placeholder:text-[#667a99]"
-                                                                : "text-gray-900 placeholder:text-gray-400"
+                                                            ? "text-[#e7edf6] placeholder:text-[#667a99]"
+                                                            : "text-gray-900 placeholder:text-gray-400"
                                                             }`}
                                                     />
 
@@ -3855,8 +3939,8 @@ function App() {
                                                             setShowTagSelectOptions((prev) => !prev)
                                                         }
                                                         className={`absolute right-3 flex h-7 w-7 items-center justify-center rounded-lg transition ${darkMode
-                                                                ? "text-[#667a99] hover:bg-[#1b2940] hover:text-white"
-                                                                : "text-gray-400 hover:bg-gray-100 hover:text-gray-700"
+                                                            ? "text-[#667a99] hover:bg-[#1b2940] hover:text-white"
+                                                            : "text-gray-400 hover:bg-gray-100 hover:text-gray-700"
                                                             }`}
                                                     >
                                                         <svg
@@ -3880,8 +3964,8 @@ function App() {
                                                 {showTagSelectOptions && (
                                                     <div
                                                         className={`absolute z-50 mt-2 w-full overflow-hidden rounded-xl border shadow-xl ${darkMode
-                                                                ? "bg-[#0d1728] border-[#2a3b56]"
-                                                                : "bg-white border-gray-200"
+                                                            ? "bg-[#0d1728] border-[#2a3b56]"
+                                                            : "bg-white border-gray-200"
                                                             }`}
                                                     >
                                                         <div className="max-h-80 overflow-y-auto py-1">
@@ -3909,17 +3993,17 @@ function App() {
                                                                                 );
                                                                             }}
                                                                             className={`flex w-full items-center justify-between px-4 py-3 text-left transition ${darkMode
-                                                                                    ? "hover:bg-[#121d30]"
-                                                                                    : "hover:bg-gray-50"
+                                                                                ? "hover:bg-[#121d30]"
+                                                                                : "hover:bg-gray-50"
                                                                                 }`}
                                                                         >
                                                                             <div className="flex items-center gap-3">
                                                                                 <div
                                                                                     className={`flex h-5 w-5 items-center justify-center rounded-md border transition ${selected
-                                                                                            ? "border-purple-600 bg-purple-600"
-                                                                                            : darkMode
-                                                                                                ? "border-[#40526f]"
-                                                                                                : "border-gray-300"
+                                                                                        ? "border-purple-600 bg-purple-600"
+                                                                                        : darkMode
+                                                                                            ? "border-[#40526f]"
+                                                                                            : "border-gray-300"
                                                                                         }`}
                                                                                 >
                                                                                     {selected && (
@@ -3941,8 +4025,8 @@ function App() {
 
                                                                                 <span
                                                                                     className={`text-sm font-medium ${darkMode
-                                                                                            ? "text-[#d7e0ed]"
-                                                                                            : "text-gray-700"
+                                                                                        ? "text-[#d7e0ed]"
+                                                                                        : "text-gray-700"
                                                                                         }`}
                                                                                 >
                                                                                     {tag.name}
@@ -3965,8 +4049,8 @@ function App() {
                                                             ).length === 0 && (
                                                                     <div
                                                                         className={`px-4 py-6 text-center text-sm ${darkMode
-                                                                                ? "text-[#667a99]"
-                                                                                : "text-gray-400"
+                                                                            ? "text-[#667a99]"
+                                                                            : "text-gray-400"
                                                                             }`}
                                                                     >
                                                                         Etiket bulunamadı.
@@ -3984,7 +4068,7 @@ function App() {
                                                 Bir veya birden fazla etiket seçebilirsin.
                                             </p>
                                         </div>
-                                       
+
                                     </div>
 
                                     {/* Ortam Bağlantıları */}
@@ -4081,12 +4165,11 @@ function App() {
                                                     <span className="w-2 h-2 rounded-full bg-emerald-500" />
 
                                                     <label
-                                                    className={`text-xs font-semibold ${
-                                                        darkMode ? "text-[#c3cee0]" : "text-gray-600"
-                                                    }`}
-                                                >
-                                                    Production <span className="text-red-500">*</span>
-                                                </label>
+                                                        className={`text-xs font-semibold ${darkMode ? "text-[#c3cee0]" : "text-gray-600"
+                                                            }`}
+                                                    >
+                                                        Production <span className="text-red-500">*</span>
+                                                    </label>
                                                 </div>
 
                                                 <input
@@ -4157,20 +4240,20 @@ function App() {
                                                 />
 
                                                 <span className="text-xs font-semibold">
-    {newColor.startsWith("#") && newColor !== "#64748b"
-        ? "Özel Renk"
-        : newColor === "Blue"
-            ? "Mavi"
-            : newColor === "Green"
-                ? "Yeşil"
-                : newColor === "Purple"
-                    ? "Mor"
-                    : newColor === "Red"
-                        ? "Kırmızı"
-                        : newColor === "Orange"
-                            ? "Turuncu"
-                            : "Gri"}
-</span>
+                                                    {newColor.startsWith("#") && newColor !== "#64748b"
+                                                        ? "Özel Renk"
+                                                        : newColor === "Blue"
+                                                            ? "Mavi"
+                                                            : newColor === "Green"
+                                                                ? "Yeşil"
+                                                                : newColor === "Purple"
+                                                                    ? "Mor"
+                                                                    : newColor === "Red"
+                                                                        ? "Kırmızı"
+                                                                        : newColor === "Orange"
+                                                                            ? "Turuncu"
+                                                                            : "Gri"}
+                                                </span>
                                             </div>
                                         </div>
 
@@ -4254,7 +4337,7 @@ function App() {
                                                         ✓
                                                     </span>
                                                 )}
-                                            </button>                                          
+                                            </button>
 
                                             <button
                                                 type="button"
@@ -4321,26 +4404,25 @@ function App() {
                                     </button>
 
                                     <button
-    type="button"
-    onClick={saveSystem}
-    disabled={savingSystem}
-    className={`h-11 px-6 rounded-xl text-white text-sm font-semibold transition-all
-        ${
-            savingSystem
-                ? "bg-blue-500/70 cursor-not-allowed"
-                : "bg-blue-600 hover:bg-blue-500 active:scale-[0.98]"
-        }
+                                        type="button"
+                                        onClick={saveSystem}
+                                        disabled={savingSystem}
+                                        className={`h-11 px-6 rounded-xl text-white text-sm font-semibold transition-all
+        ${savingSystem
+                                                ? "bg-blue-500/70 cursor-not-allowed"
+                                                : "bg-blue-600 hover:bg-blue-500 active:scale-[0.98]"
+                                            }
     `}
->
-    {savingSystem ? (
-        <span className="flex items-center gap-2">
-            <span className="w-4 h-4 rounded-full border-2 border-white/30 border-t-white animate-spin" />
-            Kaydediliyor...
-        </span>
-    ) : (
-        "Kaydet"
-    )}
-</button>
+                                    >
+                                        {savingSystem ? (
+                                            <span className="flex items-center gap-2">
+                                                <span className="w-4 h-4 rounded-full border-2 border-white/30 border-t-white animate-spin" />
+                                                Kaydediliyor...
+                                            </span>
+                                        ) : (
+                                            "Kaydet"
+                                        )}
+                                    </button>
                                 </div>
 
                             </div>
@@ -4359,7 +4441,7 @@ function App() {
                                 <div
                                     className="h-1.5 w-full"
                                     style={{
-                                        backgroundColor: selectedSystem.color || "#3b82f6",
+                                        backgroundColor: colorToHex(selectedSystem.color),
                                     }}
                                 />
 
@@ -4490,16 +4572,16 @@ function App() {
                                         {selectedSystem.links
                                             ?.filter(
                                                 (link) =>
-                                                    adminToken ||
+                                                    isAdminMode ||
                                                     link.environment === "Production"
                                             )
                                             .map((link) => (
                                                 <div
                                                     key={link.id}
-                                                    className={`flex flex-col gap-2 ${adminToken ? "sm:flex-row sm:items-center" : ""
+                                                    className={`flex flex-col gap-2 ${isAdminMode ? "sm:flex-row sm:items-center" : ""
                                                         }`}
                                                 >
-                                                    {adminToken && (
+                                                    {isAdminMode && (
                                                         <span
                                                             className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold mb-1 ${darkMode
                                                                 ? link.environment === "Development"
@@ -4605,23 +4687,13 @@ function App() {
                             </p>
 
                             <div className="mt-5 flex items-center justify-center gap-3">
-                                {systems.length === 0 && adminToken && (
+                                {systems.length === 0 && isAdminMode && (
                                     <button
                                         type="button"
                                         onClick={() => setShowForm(true)}
                                         className="h-10 px-5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-sm font-semibold transition-colors"
                                     >
                                         + İlk sistemi ekle
-                                    </button>
-                                )}
-
-                                {systems.length === 0 && !adminToken && (
-                                    <button
-                                        type="button"
-                                        onClick={() => setShowAdminLogin(true)}
-                                        className={`h-10 px-5 rounded-xl border text-sm font-semibold transition-colors ${darkMode ? "bg-[#162238] border-[#30415e] text-[#c3cee0] hover:bg-[#1b2940]" : "bg-white border-gray-200 text-gray-700 hover:bg-gray-50"}`}
-                                    >
-                                        Admin girişi yap
                                     </button>
                                 )}
 
@@ -4656,7 +4728,7 @@ function App() {
                         <div
                             className={
                                 viewMode === "grid"
-                                   ? "max-w-[1500px] mx-auto grid gap-4 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4"
+                                    ? "max-w-[1500px] mx-auto grid gap-4 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4"
                                     : "max-w-[1500px] mx-auto flex flex-col gap-3"
                             }
                         >
@@ -4664,44 +4736,129 @@ function App() {
                                 <div
                                     key={system.id}
                                     onClick={() => setSelectedSystem(system)}
-
                                     className={`group relative overflow-hidden border rounded-2xl
-                                            transition-all duration-300 cursor-pointer
-                                            hover:-translate-y-px hover:shadow-[0_12px_28px_rgba(0,0,0,0.18)]
-                                            ${darkMode
+            transition-all duration-300 cursor-pointer
+            hover:-translate-y-px hover:shadow-[0_12px_28px_rgba(0,0,0,0.18)]
+            ${darkMode
                                             ? "bg-[#111c2f] border-[#243651] hover:border-[#365173] shadow-[0_8px_24px_rgba(0,0,0,0.14)]"
                                             : "bg-gradient-to-br from-white to-gray-50/60 border-gray-200/80 hover:border-blue-200 shadow-md shadow-gray-200/50"
                                         }
-                                            ${isFavorite(system.id)
+            ${isFavorite(system.id)
                                             ? darkMode
                                                 ? "ring-1 ring-amber-400/40"
                                                 : "ring-1 ring-amber-300"
                                             : ""
                                         }
-                                            ${viewMode === "list"
+            ${viewMode === "list"
                                             ? "flex flex-col xl:flex-row xl:items-center gap-3 p-4"
                                             : "flex flex-col p-4"
                                         }`}
                                 >
 
+                                    {/* ADMIN ÜÇ NOKTA MENÜSÜ */}
+                                    {isAdminMode && (
+                                        <div
+                                            className="absolute top-3 right-3 z-30"
+                                            onClick={(e) => e.stopPropagation()}
+                                        >
+                                            <button
+                                                type="button"
+                                                onClick={() =>
+                                                    setOpenAdminMenuId((prev) =>
+                                                        prev === system.id ? null : system.id
+                                                    )
+                                                }
+                                                className={`w-9 h-9 rounded-xl flex items-center justify-center text-lg font-bold transition-all ${darkMode
+                                                    ? "bg-[#162238]/95 border border-[#30415e] text-slate-300 hover:bg-[#1d2c46] hover:text-white"
+                                                    : "bg-white/95 border border-slate-200 text-slate-500 hover:text-slate-900 hover:shadow-md"
+                                                    }`}
+                                            >
+                                                ⋯
+                                            </button>
+
+                                            {openAdminMenuId === system.id && (
+                                                <div
+                                                    className={`absolute right-0 mt-2 w-44 overflow-hidden rounded-xl border p-1.5 shadow-xl ${darkMode
+                                                            ? "bg-[#111c2f] border-[#30415e]"
+                                                            : "bg-white border-slate-200"
+                                                        }`}
+                                                >
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => {
+                                                            setOpenAdminMenuId(null);
+                                                            editSystem(system);
+                                                        }}
+                                                        className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-left transition ${darkMode
+                                                                ? "text-slate-300 hover:bg-[#19263d] hover:text-white"
+                                                                : "text-slate-700 hover:bg-slate-100"
+                                                            }`}
+                                                    >
+                                                        <svg
+                                                            xmlns="http://www.w3.org/2000/svg"
+                                                            viewBox="0 0 24 24"
+                                                            fill="none"
+                                                            stroke="currentColor"
+                                                            strokeWidth="2"
+                                                            className="w-4 h-4"
+                                                        >
+                                                            <path d="M12 20h9" />
+                                                            <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
+                                                        </svg>
+
+                                                        Düzenle
+                                                    </button>
+
+                                                    <div
+                                                        className={`my-1 h-px ${darkMode ? "bg-[#263650]" : "bg-slate-100"
+                                                            }`}
+                                                    />
+
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => {
+                                                            setOpenAdminMenuId(null);
+                                                            deleteSystem(system.id);
+                                                        }}
+                                                        className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-left transition ${darkMode
+                                                                ? "text-red-400 hover:bg-red-500/10"
+                                                                : "text-red-600 hover:bg-red-50"
+                                                            }`}
+                                                    >
+                                                        <svg
+                                                            xmlns="http://www.w3.org/2000/svg"
+                                                            viewBox="0 0 24 24"
+                                                            fill="none"
+                                                            stroke="currentColor"
+                                                            strokeWidth="2"
+                                                            className="w-4 h-4"
+                                                        >
+                                                            <path d="M3 6h18" />
+                                                            <path d="M8 6V4h8v2" />
+                                                            <path d="M19 6l-1 14H6L5 6" />
+                                                            <path d="M10 11v5" />
+                                                            <path d="M14 11v5" />
+                                                        </svg>
+
+                                                        Sil
+                                                    </button>
+                                                </div>
+                                            )}
+                                        </div>
+                                    )}
+
                                     {/* KART ÜST RENK ÇİZGİSİ */}
                                     <div
-                                        className="absolute top-0 left-0 right-0 h-1"
+                                        className="absolute top-0 left-0 w-full h-1"
                                         style={{
-                                            backgroundColor:
-                                                system.color === "Slate"
-                                                    ? "#64748b"
-                                                    : system.color || "#3b82f6",
+                                            backgroundColor: colorToHex(system.color),
                                         }}
                                     />
 
-                                   <div
-    className="absolute -top-12 -right-12 w-28 h-28 rounded-full opacity-[0.03] blur-2xl pointer-events-none transition-all duration-300 group-hover:opacity-[0.05]"
+                                    <div
+                                        className="absolute -top-16 -right-16 w-36 h-36 rounded-full opacity-[0.035] blur-2xl pointer-events-none transition-all duration-500 group-hover:opacity-[0.06]"
                                         style={{
-                                            backgroundColor:
-                                                system.color === "Slate"
-                                                    ? "#64748b"
-                                                    : system.color || "#3b82f6",
+                                            backgroundColor: colorToHex(system.color),
                                         }}
                                     />
 
@@ -4749,10 +4906,7 @@ function App() {
                                                     <span
                                                         className="w-1.5 h-1.5 rounded-full shrink-0 mt-2"
                                                         style={{
-                                                            backgroundColor:
-                                                                system.color === "Slate"
-                                                                    ? "#64748b"
-                                                                    : system.color || "#3b82f6",
+                                                            backgroundColor: colorToHex(system.color),
                                                         }}
                                                     />
 
@@ -4838,8 +4992,8 @@ function App() {
                                                     </span>
                                                 </button>
 
-                                                </div>
                                             </div>
+                                        </div>
 
                                         {/* ETİKETLER */}
                                         {system.tags?.length > 0 && (
@@ -4880,7 +5034,7 @@ function App() {
                                             {system.links
                                                 ?.filter(
                                                     (link) =>
-                                                        adminToken ||
+                                                        isAdminMode ||
                                                         link.environment === "Production"
                                                 )
                                                 .map((link) => (
@@ -4891,7 +5045,7 @@ function App() {
                                                             : "bg-gray-50 border-gray-200"
                                                             }`}
                                                     >
-                                                        {adminToken && (
+                                                        {isAdminMode && (
                                                             <span
                                                                 className={`flex items-center gap-1 px-2.5 py-2 text-xs font-semibold shrink-0 ${link.environment === "Development"
                                                                     ? darkMode ? "text-blue-300" : "text-blue-700"
@@ -4959,12 +5113,12 @@ function App() {
                                             {system.links
                                                 ?.filter(
                                                     (link) =>
-                                                        adminToken ||
+                                                        isAdminMode ||
                                                         link.environment === "Production"
                                                 )
                                                 .map((link) => (
                                                     <div key={link.id} className="space-y-2">
-                                                        {adminToken && (
+                                                        {isAdminMode && (
                                                             <span
                                                                 className={`inline-flex items-center justify-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold min-w-28 text-center ${darkMode
                                                                     ? link.environment === "Development"
@@ -5051,85 +5205,12 @@ function App() {
                                         </div>
                                     )}
 
-                                    {/* ADMIN BUTONLARI */}
-                                    {adminToken && (
-                                        <div
-                                            className={`flex gap-2 ${viewMode === "list"
-                                                ? `justify-end items-center pt-3 border-t ${darkMode ? "border-[#25344d]" : "border-gray-100"
-                                                }`
-                                                : `justify-end pt-4 border-t mt-auto ${darkMode ? "border-[#25344d]" : "border-gray-100"
-                                                }`
-                                                }`}
-                                        >
-                                            <button
-                                                type="button"
-                                                onClick={(e) => {
-                                                    e.stopPropagation();
-                                                    editSystem(system);
-                                                }}
-                                                className={`h-9 px-3.5 flex items-center gap-2 rounded-lg border text-xs font-semibold transition-all duration-200 ${darkMode
-                                                    ? "bg-[#162238] border-[#30415e] text-[#c3cee0] hover:bg-amber-500/10 hover:border-amber-500/30 hover:text-amber-300"
-                                                    : "bg-white border-gray-200 text-gray-600 hover:bg-amber-50 hover:border-amber-200 hover:text-amber-700"
-                                                    }`}
-                                            >
-                                                <svg
-                                                    xmlns="http://www.w3.org/2000/svg"
-                                                    viewBox="0 0 24 24"
-                                                    fill="none"
-                                                    stroke="currentColor"
-                                                    strokeWidth="2"
-                                                    className="w-4 h-4"
-                                                >
-                                                    <path d="M12 20h9" />
-                                                    <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
-                                                </svg>
-
-                                                Düzenle
-                                            </button>
-
-                                            <button
-                                                type="button"
-                                                onClick={(e) => {
-                                                    e.stopPropagation();
-                                                    deleteSystem(system.id);
-                                                }}
-                                                className={`h-9 px-3.5 flex items-center gap-2 rounded-lg border text-xs font-semibold transition-all duration-200 ${darkMode
-                                                    ? "bg-[#162238] border-[#30415e] text-[#c3cee0] hover:bg-red-500/10 hover:border-red-500/30 hover:text-red-300"
-                                                    : "bg-white border-gray-200 text-gray-600 hover:bg-red-50 hover:border-red-200 hover:text-red-700"
-                                                    }`}
-                                            >
-                                                <svg
-                                                    xmlns="http://www.w3.org/2000/svg"
-                                                    viewBox="0 0 24 24"
-                                                    fill="none"
-                                                    stroke="currentColor"
-                                                    strokeWidth="2"
-                                                    className="w-4 h-4"
-                                                >
-                                                    <path d="M3 6h18" />
-                                                    <path d="M8 6V4h8v2" />
-                                                    <path d="M19 6l-1 14H6L5 6" />
-                                                    <path d="M10 11v5" />
-                                                    <path d="M14 11v5" />
-                                                </svg>
-
-                                                Sil
-                                            </button>
-                                        </div>
-                                    )}
                                 </div>
                             ))}
                         </div>
                     )}
 
-                    {adminToken && !showForm && (
-                        <button
-                            onClick={() => setShowForm(true)}
-                            className="fixed bottom-4 right-4 z-30 h-12 px-5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-sm font-semibold border border-blue-500/50 shadow-[0_10px_28px_rgba(37,99,235,0.28)] transition-all duration-200 hover:-translate-y-px focus:outline-none focus:ring-4 focus:ring-blue-500/20 sm:bottom-7 sm:right-7"
-                        >
-                            + Yeni Sistem
-                        </button>
-                    )}
+
                     {showEditForm && editingSystem && (
                         <div className="fixed inset-0 bg-[#020617]/65 backdrop-blur-sm flex items-center justify-center z-[90] p-4">
                             <div
@@ -5262,7 +5343,7 @@ function App() {
                                                         Departman <span className="text-red-500">*</span>
                                                     </label>
 
-                                                    
+
                                                 </div>
 
                                                 <div className="space-y-2">
@@ -5273,8 +5354,8 @@ function App() {
                                                                 type="button"
                                                                 onClick={() => setEditDepartmentIds([])}
                                                                 className={`text-xs font-semibold transition ${darkMode
-                                                                        ? "text-[#91a3be] hover:text-white"
-                                                                        : "text-gray-400 hover:text-red-500"
+                                                                    ? "text-[#91a3be] hover:text-white"
+                                                                    : "text-gray-400 hover:text-red-500"
                                                                     }`}
                                                             >
                                                                 Tümünü temizle
@@ -5293,8 +5374,8 @@ function App() {
                                                                     <div
                                                                         key={department.id}
                                                                         className={`inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs font-semibold ${darkMode
-                                                                                ? "bg-blue-500/10 border-blue-500/20 text-blue-300"
-                                                                                : "bg-blue-50 border-blue-100 text-blue-700"
+                                                                            ? "bg-blue-500/10 border-blue-500/20 text-blue-300"
+                                                                            : "bg-blue-50 border-blue-100 text-blue-700"
                                                                             }`}
                                                                     >
                                                                         <span>{department.name}</span>
@@ -5309,8 +5390,8 @@ function App() {
                                                                                 )
                                                                             }
                                                                             className={`text-base leading-none transition ${darkMode
-                                                                                    ? "text-blue-300 hover:text-white"
-                                                                                    : "text-blue-400 hover:text-blue-700"
+                                                                                ? "text-blue-300 hover:text-white"
+                                                                                : "text-blue-400 hover:text-blue-700"
                                                                                 }`}
                                                                             title="Departmanı kaldır"
                                                                         >
@@ -5328,10 +5409,10 @@ function App() {
                                                     >
                                                         <div
                                                             className={`relative flex items-center rounded-xl border transition-all ${showDepartmentOptions
-                                                                    ? "ring-4 ring-blue-500/10 border-blue-500"
-                                                                    : darkMode
-                                                                        ? "border-[#2a3b56]"
-                                                                        : "border-gray-300"
+                                                                ? "ring-4 ring-blue-500/10 border-blue-500"
+                                                                : darkMode
+                                                                    ? "border-[#2a3b56]"
+                                                                    : "border-gray-300"
                                                                 } ${darkMode
                                                                     ? "bg-[#0d1728]"
                                                                     : "bg-white"
@@ -5362,8 +5443,8 @@ function App() {
                                                                 onFocus={() => setShowDepartmentOptions(true)}
                                                                 placeholder="Departman ara veya seç..."
                                                                 className={`w-full h-12 bg-transparent pl-11 pr-12 text-sm outline-none ${darkMode
-                                                                        ? "text-[#e7edf6] placeholder:text-[#667a99]"
-                                                                        : "text-gray-900 placeholder:text-gray-400"
+                                                                    ? "text-[#e7edf6] placeholder:text-[#667a99]"
+                                                                    : "text-gray-900 placeholder:text-gray-400"
                                                                     }`}
                                                             />
 
@@ -5373,8 +5454,8 @@ function App() {
                                                                     setShowDepartmentOptions((prev) => !prev)
                                                                 }
                                                                 className={`absolute right-3 flex h-7 w-7 items-center justify-center rounded-lg transition ${darkMode
-                                                                        ? "text-[#667a99] hover:bg-[#1b2940] hover:text-white"
-                                                                        : "text-gray-400 hover:bg-gray-100 hover:text-gray-700"
+                                                                    ? "text-[#667a99] hover:bg-[#1b2940] hover:text-white"
+                                                                    : "text-gray-400 hover:bg-gray-100 hover:text-gray-700"
                                                                     }`}
                                                             >
                                                                 <svg
@@ -5398,8 +5479,8 @@ function App() {
                                                         {showDepartmentOptions && (
                                                             <div
                                                                 className={`absolute z-50 mt-2 w-full overflow-hidden rounded-xl border shadow-xl ${darkMode
-                                                                        ? "bg-[#0d1728] border-[#2a3b56]"
-                                                                        : "bg-white border-gray-200"
+                                                                    ? "bg-[#0d1728] border-[#2a3b56]"
+                                                                    : "bg-white border-gray-200"
                                                                     }`}
                                                             >
                                                                 <div className="max-h-80 overflow-y-auto py-1">
@@ -5437,20 +5518,20 @@ function App() {
                                                                                                         department.id,
                                                                                                     ]
                                                                                         );
-                                                                                    
+
                                                                                     }}
                                                                                     className={`flex w-full items-center justify-between px-4 py-3 text-left transition ${darkMode
-                                                                                            ? "hover:bg-[#121d30]"
-                                                                                            : "hover:bg-gray-50"
+                                                                                        ? "hover:bg-[#121d30]"
+                                                                                        : "hover:bg-gray-50"
                                                                                         }`}
                                                                                 >
                                                                                     <div className="flex items-center gap-3">
                                                                                         <div
                                                                                             className={`flex h-5 w-5 items-center justify-center rounded-md border transition ${selected
-                                                                                                    ? "border-blue-600 bg-blue-600"
-                                                                                                    : darkMode
-                                                                                                        ? "border-[#40526f]"
-                                                                                                        : "border-gray-300"
+                                                                                                ? "border-blue-600 bg-blue-600"
+                                                                                                : darkMode
+                                                                                                    ? "border-[#40526f]"
+                                                                                                    : "border-gray-300"
                                                                                                 }`}
                                                                                         >
                                                                                             {selected && (
@@ -5472,8 +5553,8 @@ function App() {
 
                                                                                         <span
                                                                                             className={`text-sm font-medium ${darkMode
-                                                                                                    ? "text-[#d7e0ed]"
-                                                                                                    : "text-gray-700"
+                                                                                                ? "text-[#d7e0ed]"
+                                                                                                : "text-gray-700"
                                                                                                 }`}
                                                                                         >
                                                                                             {department.name}
@@ -5500,8 +5581,8 @@ function App() {
                                                                     ).length === 0 && (
                                                                             <div
                                                                                 className={`px-4 py-6 text-center text-sm ${darkMode
-                                                                                        ? "text-[#667a99]"
-                                                                                        : "text-gray-400"
+                                                                                    ? "text-[#667a99]"
+                                                                                    : "text-gray-400"
                                                                                     }`}
                                                                             >
                                                                                 Departman bulunamadı.
@@ -5526,8 +5607,8 @@ function App() {
                                     {/* Etiketler */}
                                     <div
                                         className={`rounded-2xl border p-5 mt-4 ${darkMode
-                                                ? "bg-[#152238] border-[#263650]"
-                                                : "bg-gray-50/70 border-gray-200"
+                                            ? "bg-[#152238] border-[#263650]"
+                                            : "bg-gray-50/70 border-gray-200"
                                             }`}
                                     >
                                         <div className="flex items-center gap-2 mb-4">
@@ -5552,8 +5633,8 @@ function App() {
 
                                                 <p
                                                     className={`text-xs ${darkMode
-                                                            ? "text-[#667a99]"
-                                                            : "text-[#91a3be]"
+                                                        ? "text-[#667a99]"
+                                                        : "text-[#91a3be]"
                                                         }`}
                                                 >
                                                     Sistemi tanımlayan etiketleri güncelleyin
@@ -5569,8 +5650,8 @@ function App() {
                                                         type="button"
                                                         onClick={() => setEditTagIds([])}
                                                         className={`text-xs font-semibold transition ${darkMode
-                                                                ? "text-[#91a3be] hover:text-white"
-                                                                : "text-gray-400 hover:text-red-500"
+                                                            ? "text-[#91a3be] hover:text-white"
+                                                            : "text-gray-400 hover:text-red-500"
                                                             }`}
                                                     >
                                                         Tümünü temizle
@@ -5587,8 +5668,8 @@ function App() {
                                                             <div
                                                                 key={tag.id}
                                                                 className={`inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs font-semibold ${darkMode
-                                                                        ? "bg-purple-500/10 border-purple-500/20 text-purple-300"
-                                                                        : "bg-purple-50 border-purple-100 text-purple-700"
+                                                                    ? "bg-purple-500/10 border-purple-500/20 text-purple-300"
+                                                                    : "bg-purple-50 border-purple-100 text-purple-700"
                                                                     }`}
                                                             >
                                                                 <span>{tag.name}</span>
@@ -5614,10 +5695,10 @@ function App() {
                                             <div className="relative" ref={tagDropdownRef}>
                                                 <div
                                                     className={`relative flex items-center rounded-xl border transition-all ${showTagSelectOptions
-                                                            ? "ring-4 ring-purple-500/10 border-purple-500"
-                                                            : darkMode
-                                                                ? "border-[#2a3b56]"
-                                                                : "border-gray-300"
+                                                        ? "ring-4 ring-purple-500/10 border-purple-500"
+                                                        : darkMode
+                                                            ? "border-[#2a3b56]"
+                                                            : "border-gray-300"
                                                         } ${darkMode ? "bg-[#0d1728]" : "bg-white"}`}
                                                 >
                                                     <svg
@@ -5645,8 +5726,8 @@ function App() {
                                                         onFocus={() => setShowTagSelectOptions(true)}
                                                         placeholder="Etiket ara veya seç..."
                                                         className={`w-full h-12 bg-transparent pl-11 pr-12 text-sm outline-none ${darkMode
-                                                                ? "text-[#e7edf6] placeholder:text-[#667a99]"
-                                                                : "text-gray-900 placeholder:text-gray-400"
+                                                            ? "text-[#e7edf6] placeholder:text-[#667a99]"
+                                                            : "text-gray-900 placeholder:text-gray-400"
                                                             }`}
                                                     />
 
@@ -5656,8 +5737,8 @@ function App() {
                                                             setShowTagSelectOptions((prev) => !prev)
                                                         }
                                                         className={`absolute right-3 flex h-7 w-7 items-center justify-center rounded-lg ${darkMode
-                                                                ? "text-[#667a99] hover:bg-[#1b2940]"
-                                                                : "text-gray-400 hover:bg-gray-100"
+                                                            ? "text-[#667a99] hover:bg-[#1b2940]"
+                                                            : "text-gray-400 hover:bg-gray-100"
                                                             }`}
                                                     >
                                                         <svg
@@ -5681,8 +5762,8 @@ function App() {
                                                 {showTagSelectOptions && (
                                                     <div
                                                         className={`absolute z-50 mt-2 w-full overflow-hidden rounded-xl border shadow-xl ${darkMode
-                                                                ? "bg-[#0d1728] border-[#2a3b56]"
-                                                                : "bg-white border-gray-200"
+                                                            ? "bg-[#0d1728] border-[#2a3b56]"
+                                                            : "bg-white border-gray-200"
                                                             }`}
                                                     >
                                                         <div className="max-h-80 overflow-y-auto py-1">
@@ -5709,17 +5790,17 @@ function App() {
                                                                                 )
                                                                             }
                                                                             className={`flex w-full items-center justify-between px-4 py-3 text-left transition ${darkMode
-                                                                                    ? "hover:bg-[#121d30]"
-                                                                                    : "hover:bg-gray-50"
+                                                                                ? "hover:bg-[#121d30]"
+                                                                                : "hover:bg-gray-50"
                                                                                 }`}
                                                                         >
                                                                             <div className="flex items-center gap-3">
                                                                                 <div
                                                                                     className={`flex h-5 w-5 items-center justify-center rounded-md border ${selected
-                                                                                            ? "border-purple-600 bg-purple-600"
-                                                                                            : darkMode
-                                                                                                ? "border-[#40526f]"
-                                                                                                : "border-gray-300"
+                                                                                        ? "border-purple-600 bg-purple-600"
+                                                                                        : darkMode
+                                                                                            ? "border-[#40526f]"
+                                                                                            : "border-gray-300"
                                                                                         }`}
                                                                                 >
                                                                                     {selected && (
@@ -5758,8 +5839,8 @@ function App() {
                                                             ).length === 0 && (
                                                                     <div
                                                                         className={`px-4 py-6 text-center text-sm ${darkMode
-                                                                                ? "text-[#667a99]"
-                                                                                : "text-gray-400"
+                                                                            ? "text-[#667a99]"
+                                                                            : "text-gray-400"
                                                                             }`}
                                                                     >
                                                                         Etiket bulunamadı.
@@ -5970,32 +6051,32 @@ function App() {
                                                 />
 
                                                 <span className="text-xs font-semibold">
-    {editColor.startsWith("#") && editColor !== "#64748b"
-        ? "Özel Renk"
-        : editColor === "Blue"
-            ? "Mavi"
-            : editColor === "Green"
-                ? "Yeşil"
-                : editColor === "Purple"
-                    ? "Mor"
-                    : editColor === "Red"
-                        ? "Kırmızı"
-                        : editColor === "Orange"
-                            ? "Turuncu"
-                            : "Gri"}
-</span>
+                                                    {editColor.startsWith("#") && editColor !== "#64748b"
+                                                        ? "Özel Renk"
+                                                        : editColor === "Blue"
+                                                            ? "Mavi"
+                                                            : editColor === "Green"
+                                                                ? "Yeşil"
+                                                                : editColor === "Purple"
+                                                                    ? "Mor"
+                                                                    : editColor === "Red"
+                                                                        ? "Kırmızı"
+                                                                        : editColor === "Orange"
+                                                                            ? "Turuncu"
+                                                                            : "Gri"}
+                                                </span>
                                             </div>
                                         </div>
 
                                         <div className="flex flex-wrap gap-3">
-                                                                                            {[
-                                                    ["Blue", "bg-blue-500", "ring-blue-500/20"],
-                                                    ["Green", "bg-green-500", "ring-green-500/20"],
-                                                    ["Purple", "bg-purple-500", "ring-purple-500/20"],
-                                                    ["Red", "bg-red-500", "ring-red-500/20"],
-                                                    ["Orange", "bg-orange-500", "ring-orange-500/20"],
-                                                    ["#64748b", "bg-slate-500", "ring-slate-500/20"],
-                                                ].map(([value, bg, ring]) => (
+                                            {[
+                                                ["Blue", "bg-blue-500", "ring-blue-500/20"],
+                                                ["Green", "bg-green-500", "ring-green-500/20"],
+                                                ["Purple", "bg-purple-500", "ring-purple-500/20"],
+                                                ["Red", "bg-red-500", "ring-red-500/20"],
+                                                ["Orange", "bg-orange-500", "ring-orange-500/20"],
+                                                ["#64748b", "bg-slate-500", "ring-slate-500/20"],
+                                            ].map(([value, bg, ring]) => (
                                                 <button
                                                     key={value}
                                                     type="button"
@@ -6013,27 +6094,26 @@ function App() {
                                                 </button>
                                             ))}
                                             <button
-    type="button"
-    title="Özel renk seç"
-    aria-label="Sistem için özel renk seç"
-    onClick={() => openColorPicker("edit", editColor)}
-    className={`relative w-11 h-11 rounded-xl cursor-pointer transition-all duration-200 hover:scale-105 overflow-hidden border border-gray-300 ${
-        editColor.startsWith("#") && editColor !== "#64748b"
-            ? "ring-4 ring-blue-500/30 scale-105"
-            : "opacity-80 hover:opacity-100"
-    }`}
-    style={{
-        background:
-            "conic-gradient(red, yellow, lime, cyan, blue, magenta, red)",
-    }}
->
-    <span className="absolute inset-0 flex items-center justify-center">
-        <span className="w-5 h-5 rounded-full bg-white text-gray-700 flex items-center justify-center text-sm font-bold shadow">
-            {editColor.startsWith("#") && editColor !== "#64748b" ? "✓" : "+"}
-        </span>
-    </span>
-</button>
-                                            
+                                                type="button"
+                                                title="Özel renk seç"
+                                                aria-label="Sistem için özel renk seç"
+                                                onClick={() => openColorPicker("edit", editColor)}
+                                                className={`relative w-11 h-11 rounded-xl cursor-pointer transition-all duration-200 hover:scale-105 overflow-hidden border border-gray-300 ${editColor.startsWith("#") && editColor !== "#64748b"
+                                                    ? "ring-4 ring-blue-500/30 scale-105"
+                                                    : "opacity-80 hover:opacity-100"
+                                                    }`}
+                                                style={{
+                                                    background:
+                                                        "conic-gradient(red, yellow, lime, cyan, blue, magenta, red)",
+                                                }}
+                                            >
+                                                <span className="absolute inset-0 flex items-center justify-center">
+                                                    <span className="w-5 h-5 rounded-full bg-white text-gray-700 flex items-center justify-center text-sm font-bold shadow">
+                                                        {editColor.startsWith("#") && editColor !== "#64748b" ? "✓" : "+"}
+                                                    </span>
+                                                </span>
+                                            </button>
+
                                         </div>
                                     </div>
 
@@ -6053,26 +6133,25 @@ function App() {
                                         </button>
 
                                         <button
-    type="button"
-    onClick={updateSystem}
-    disabled={updatingSystem}
-    className={`h-11 px-6 rounded-xl text-white text-sm font-semibold transition-all
-        ${
-            updatingSystem
-                ? "bg-blue-500/70 cursor-not-allowed"
-                : "bg-blue-600 hover:bg-blue-500 active:scale-[0.98]"
-        }
+                                            type="button"
+                                            onClick={updateSystem}
+                                            disabled={updatingSystem}
+                                            className={`h-11 px-6 rounded-xl text-white text-sm font-semibold transition-all
+        ${updatingSystem
+                                                    ? "bg-blue-500/70 cursor-not-allowed"
+                                                    : "bg-blue-600 hover:bg-blue-500 active:scale-[0.98]"
+                                                }
     `}
->
-    {updatingSystem ? (
-        <span className="flex items-center gap-2">
-            <span className="w-4 h-4 rounded-full border-2 border-white/30 border-t-white animate-spin" />
-            Güncelleniyor...
-        </span>
-    ) : (
-        "Güncelle"
-    )}
-</button>
+                                        >
+                                            {updatingSystem ? (
+                                                <span className="flex items-center gap-2">
+                                                    <span className="w-4 h-4 rounded-full border-2 border-white/30 border-t-white animate-spin" />
+                                                    Güncelleniyor...
+                                                </span>
+                                            ) : (
+                                                "Güncelle"
+                                            )}
+                                        </button>
                                     </div>
                                 </div>
                             </div>
